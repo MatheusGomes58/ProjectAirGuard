@@ -2,20 +2,12 @@
   {
     "id": "slide-1",
     "layout": "cover",
-    "title": "EcoBreath: Monitoreo Inteligente de la Calidad del Aire",
+    "title": "ECOBREATH: MONITOREO INTELIGENTE DE LA CALIDAD DEL AIRE",
     "subtitle": "Respira con consciencia",
-    "background": { "type": "image", "url": "../img/slides/cover-bg.jpg" }
-  },
-  {
-    "id": "slide-2",
-    "layout": "team",
-    "title": "Quiénes Somos",
-    "members": [
-      { "name": "Vitor", "icon": "fa-user", "avatar": "../img/team/vitor.png" },
-      { "name": "Matheus", "icon": "fa-user", "avatar": "../img/team/matheus.png" },
-      { "name": "Erick", "icon": "fa-user", "avatar": "../img/team/erick.png" }
-    ],
-    "background": { "type": "color", "value": "#0a1a12" }
+    "background": {
+      "type": "image",
+      "url": "../img/slides/cover-bg.jpg"
+    }
   },
   {
     "id": "slide-3",
@@ -23,12 +15,30 @@
     "title": "El Asesino Silencioso",
     "icon": "fa-skull-crossbones",
     "stats": [
-      { "value": "4M+", "label": "muertes/año por contaminación interior (OMS)" },
-      { "value": "CO", "label": "gas incoloro e inodoro" },
-      { "value": "0s", "label": "tiempo para notar sin sensor" }
+      {
+        "value": "2,9 M",
+        "label": "muertes por año por contaminación del aire doméstico (OMS, 2021)"
+      },
+      {
+        "value": "CO₂",
+        "label": "se acumula en ambientes cerrados y sin ventilación"
+      }
     ],
-    "footnote": "En 2023, una familia de 4 personas murió en Brasil tras dormir con un calentador a gas en una habitación cerrada. En São Paulo, una pareja fue encontrada muerta por acumulación de CO. Un simple sensor IoT podría haber salvado esas vidas.",
-    "background": { "type": "color", "value": "#1a0a0a" }
+    "footnote": "Casi nadie nota cuando el aire de un ambiente cerrado empeora. EcoBreath mide AQI, eCO₂ y TVOC de forma continua y muestra el resultado al instante, en el display y en la app.",
+    "background": {
+      "type": "color",
+      "value": "#1a0a0a"
+    },
+    "styles": {
+      "stats.1": {
+        "x": -222,
+        "y": -4
+      },
+      "stats.0": {
+        "x": 232,
+        "y": -5
+      }
+    }
   },
   {
     "id": "slide-4",
@@ -36,13 +46,18 @@
     "title": "El Problema",
     "icon": "fa-triangle-exclamation",
     "bullets": [
-      "La mayoría desconoce los riesgos de contaminantes interiores como COVs y partículas finas.",
-      "Los espacios cerrados sin ventilación acumulan gases tóxicos silenciosamente.",
-      "No existe monitoreo accesible en tiempo real para hogares y oficinas.",
-      "Sin datos, no hay forma de actuar preventivamente contra la mala calidad del aire.",
-      "Se necesita un dispositivo inteligente que detecte, alerte y registre estas condiciones."
+      "La mayoría de las personas desconoce los riesgos de los contaminantes interiores, como los compuestos orgánicos volátiles (COV) y el exceso de CO₂.",
+      "Los ambientes cerrados y sin ventilación acumulan contaminantes sin que nadie lo note.",
+      "Faltan soluciones accesibles de monitoreo en tiempo real para hogares y oficinas.",
+      "Sin datos, no hay forma de actuar de manera preventiva.",
+      "Se necesita un dispositivo que mida, alerte y registre la calidad del aire."
     ],
-    "background": { "type": "video", "url": "../img/slides/video.mp4", "loop": true, "muted": true }
+    "background": {
+      "type": "video",
+      "url": "",
+      "loop": true,
+      "muted": true
+    }
   },
   {
     "id": "slide-5",
@@ -50,19 +65,38 @@
     "title": "Nuestros Objetivos",
     "icon": "fa-bullseye",
     "items": [
-      "Desarrollar un dispositivo IoT capaz de monitorear la calidad del aire en tiempo real",
-      "Generar alertas automáticas cuando se detecten niveles peligrosos",
-      "Integrar hardware, firmware y aplicación web en un ecosistema completo"
+      "Desarrollar un dispositivo IoT de bajo costo que mide la calidad del aire en tiempo real (AQI, eCO₂, TVOC, temperatura y humedad)",
+      "Alertar automáticamente cuando los niveles empeoren, mediante escenas configurables con aviso por correo electrónico",
+      "Integrar hardware, firmware, nube y aplicación web en un único ecosistema"
     ],
-    "background": { "type": "image", "url": "../img/slides/objectives-bg.jpg" }
+    "background": {
+      "type": "image",
+      "url": "../img/slides/objectives-bg.jpg"
+    }
   },
   {
     "id": "slide-6",
     "layout": "tools",
     "title": "Herramientas y Tecnologías",
-    "description": "Utilizamos un stack moderno que combina prototipado rápido de hardware con desarrollo web en tiempo real, garantizando integración de punta a punta.",
-    "tools": ["VS Code", "Firebase", "Thonny IDE"],
-    "background": { "type": "color", "value": "#0a1a12" }
+    "description": "Firmware en MicroPython en la Pico 2W, aplicación web en React + Vite y datos en tiempo real en Firebase: integración de punta a punta.",
+    "tools": [
+      "MicroPython",
+      "Thonny IDE",
+      "VS Code",
+      "React + Vite",
+      "Firebase"
+    ],
+    "background": {
+      "type": "color",
+      "value": "#0a1a12"
+    },
+    "toolIcons": [
+      "fa-microchip",
+      "fa-terminal",
+      "fa-code",
+      "fa-atom",
+      "fa-database"
+    ]
   },
   {
     "id": "slide-7",
@@ -70,30 +104,55 @@
     "title": "Arquitectura del Sistema",
     "icon": "fa-network-wired",
     "components": [
-      "PI PICO 2W", "Sensores (MQ-135, DHT-11)", "Firebase Realtime DB",
-      "Cloud Functions", "EcoBreath Web App", "Notificaciones Push",
-      "Fast API", "Modelo IA", "Dashboard"
+      "Raspberry Pi Pico 2W",
+      "Sensor ENS160 + AHT21",
+      "Firebase Realtime DB",
+      "Cloud Functions",
+      "EcoBreath Web App",
+      "Alertas por correo",
+      "Fast API",
+      "Modelo IA",
+      "Dashboard"
     ],
-    "media": { "type": "image", "url": "../img/slides/funcionamento.png" },
-    "background": { "type": "color", "value": "#0a1a12" }
+    "media": {
+      "type": "image",
+      "url": "../img/slides/funcionamento.png"
+    },
+    "background": {
+      "type": "color",
+      "value": "#0a1a12"
+    }
   },
   {
     "id": "slide-8",
     "layout": "mockup",
     "title": "EcoBreath Web",
     "subtitle": "Control en la palma de tu mano",
-    "fields": ["Dashboard en tiempo real", "Historial de lecturas", "Alertas configurables", "Gestión de dispositivos", "Multi-idioma", "Tema claro/oscuro"],
-    "media": { "type": "video", "url": "../img/slides/video.mp4", "autoplay": true },
-    "background": { "type": "image", "url": "../img/slides/mockup-blur.jpg" }
-  },
-  {
-    "id": "slide-9",
-    "layout": "hardware",
-    "title": "Hardware: PI PICO 2W",
-    "subtitle": "Prototipo funcional",
-    "components": ["Paspberry pi pico 2 w", "Sensor MQ-135", "Sensor DHT-11", "Display TFT GC9A01", "Módulo Relé", "Alimentación 5V USB"],
-    "media": { "type": "image", "url": "../img/slides/PI PICO 2W-schematic.png" },
-    "background": { "type": "color", "value": "#0a0f0d" }
+    "fields": [
+      "Dashboard en tiempo real",
+      "Gráficos de temperatura, humedad y eCO₂",
+      "Escenas con alerta por correo",
+      "Mapa de dispositivos",
+      "API REST para integración",
+      "Portugués, inglés y español, tema claro y oscuro"
+    ],
+    "media": {
+      "type": "iframe",
+      "url": "/",
+      "autoplay": true
+    },
+    "background": {
+      "type": "image",
+      "url": "../img/slides/mockup-blur.jpg"
+    },
+    "styles": {
+      "media": {
+        "x": -49,
+        "y": 4,
+        "w": 367,
+        "h": 578
+      }
+    }
   },
   {
     "id": "slide-10",
@@ -101,33 +160,159 @@
     "title": "Componentes del Prototipo",
     "icon": "fa-microchip",
     "items": [
-      { "icon": "fa-wind", "heading": "Sensor MQ-135", "desc": "Detecta gases nocivos y mide calidad del aire" },
-      { "icon": "fa-wifi", "heading": "Paspberry pi pico 2 w", "desc": "Microcontrolador con Wi-Fi integrado" },
-      { "icon": "fa-display", "heading": "Display TFT GC9A01", "desc": "Feedback visual local en tiempo real" },
-      { "icon": "fa-temperature-half", "heading": "Sensor DHT-11", "desc": "Mide temperatura y humedad relativa" }
+      {
+        "icon": "fa-wifi",
+        "heading": "Raspberry Pi Pico 2W",
+        "desc": "Microcontrolador con Wi-Fi integrado"
+      },
+      {
+        "icon": "fa-wind",
+        "heading": "Sensor ENS160+AHT21",
+        "desc": "ENS160+AHT21 CO2 eCO2 TVOC Air Quality Temperature Humidity Sensor Module"
+      },
+      {
+        "icon": "fa-display",
+        "heading": "Display TFT GC9A01",
+        "desc": "Pantalla redonda con feedback local en tiempo real"
+      },
+      {
+        "icon": "fa-battery-three-quarters",
+        "heading": "Batería",
+        "desc": "Alimentación autónoma, con nivel enviado a la nube"
+      }
     ],
-    "media": { "type": "image", "url": "../img/slides/prototype-photo.jpg" },
-    "background": { "type": "color", "value": "#0a1a12" }
+    "background": {
+      "type": "color",
+      "value": "#0a1a12"
+    },
+    "styles": {
+      "items.3": {
+        "x": 310,
+        "y": -1
+      }
+    }
   },
   {
-    "id": "slide-11",
-    "layout": "diagram",
-    "title": "Flujo de Datos",
-    "icon": "fa-sitemap",
+    "id": "slide-9",
+    "layout": "hardware",
+    "title": "Hardware",
+    "subtitle": "Prototipo funcional",
     "components": [
-      "Sensores", "PI PICO 2W", "Wi-Fi",
-      "Firebase", "Cloud Functions", "Web App",
-      "Usuario", "Alertas", "Historial"
+      "Raspberry Pi Pico 2W",
+      "Sensor ENS160+AHT21 (AQI, eCO₂, TVOC, temperatura y humedad)",
+      "Display TFT GC9A01",
+      "Alimentación por batería"
     ],
-    "background": { "type": "color", "value": "#0a1a12" }
+    "media": {
+      "type": "image",
+      "url": "../img/slides/prototipo/WhatsApp Image 2026-11-24 at 11.02.30.jpeg"
+    },
+    "background": {
+      "type": "color",
+      "value": "#0a0f0d"
+    }
+  },
+  {
+    "id": "slide-17",
+    "layout": "gallery",
+    "title": "Componentes del Prototipo Desmontado",
+    "icon": "fa-screwdriver-wrench",
+    "subtitle": "Cada módulo separado para mostrar qué hace",
+    "photos": [
+      {
+        "url": "../img/slides/prototipo/WhatsApp Image 2026-11-24 at 11.02.30 (1).jpeg"
+      },
+      {
+        "url": "../img/slides/prototipo/WhatsApp Image 2026-11-24 at 11.02.30 (2).jpeg"
+      }
+    ],
+    "background": {
+      "type": "color",
+      "value": "#0a1a12"
+    },
+    "styles": {
+      "photos.1": {
+        "x": 241,
+        "y": -4
+      },
+      "photos.0": {
+        "x": 230,
+        "y": -5
+      }
+    }
+  },
+  {
+    "id": "slide-18",
+    "layout": "gallery",
+    "title": "Evolución del Prototipo",
+    "icon": "fa-timeline",
+    "subtitle": "Del primer test con la Pico hasta la versión final",
+    "photos": [
+      {
+        "url": "../img/slides/pipico.jpeg"
+      },
+      {
+        "url": "../img/slides/prototipo/WhatsApp Image 2026-11-24 at 11.02.30 (2).jpeg"
+      },
+      {
+        "url": "../img/slides/prototipo/WhatsApp Image 2026-11-24 at 11.03.05 (1).jpeg"
+      }
+    ],
+    "background": {
+      "type": "color",
+      "value": "#0a1a12"
+    },
+    "styles": {
+      "photos.2": {
+        "x": 122,
+        "y": -5
+      },
+      "photos.1": {
+        "x": 122,
+        "y": -3
+      },
+      "photos.0": {
+        "x": 119,
+        "y": -7
+      }
+    }
   },
   {
     "id": "slide-12",
-    "layout": "highlight",
-    "title": "Tecnología que Salva Vidas",
+    "layout": "gallery",
+    "title": "Prueba Real: Sala de Máquinas",
     "icon": "fa-hand-holding-heart",
-    "subtitle": "EcoBreath democratiza el monitoreo de calidad del aire, previniendo accidentes domésticos fatales y generando conciencia ambiental a través de datos reales y accesibles para hogares y pequeños negocios.",
-    "background": { "type": "color", "value": "#0a1a12" }
+    "subtitle": "Con el sensor instalado en la sala de máquinas, EcoBreath registró aire de pésima calidad en condiciones reales.",
+    "background": {
+      "type": "color",
+      "value": "#0a1a12"
+    },
+    "alert": "Calidad del aire pésima capturada en la prueba",
+    "photos": [
+      {
+        "url": "../img/slides/prototipo/WhatsApp Image 2026-11-24 at 11.03.04 (1).jpeg"
+      },
+      {
+        "url": "../img/slides/prototipo/WhatsApp Image 2026-11-24 at 11.03.04 (2).jpeg"
+      },
+      {
+        "url": "../img/slides/prototipo/WhatsApp Image 2026-11-24 at 11.03.04 (3).jpeg"
+      }
+    ],
+    "styles": {
+      "photos.2": {
+        "x": 112,
+        "y": 1
+      },
+      "photos.1": {
+        "x": 115,
+        "y": 2
+      },
+      "photos.0": {
+        "x": 112,
+        "y": 2
+      }
+    }
   },
   {
     "id": "slide-13",
@@ -135,8 +320,15 @@
     "title": "Alineación con ODS",
     "icon": "fa-earth-americas",
     "subtitle": "Nuestro objetivo es hacer los ambientes interiores más seguros y saludables, contribuyendo directamente a los Objetivos de Desarrollo Sostenible de la ONU.",
-    "ods": ["ODS 3 — Salud y Bienestar", "ODS 11 — Ciudades Sostenibles", "ODS 13 — Acción Climática"],
-    "background": { "type": "image", "url": "../img/slides/ods-earth.jpg" }
+    "ods": [
+      "ODS 3 — Salud y Bienestar",
+      "ODS 11 — Ciudades Sostenibles",
+      "ODS 13 — Acción Climática"
+    ],
+    "background": {
+      "type": "image",
+      "url": "../img/slides/ods-earth.jpg"
+    }
   },
   {
     "id": "slide-14",
@@ -147,17 +339,17 @@
         "heading": "Logros",
         "icon": "fa-circle-check",
         "items": [
-          "PI PICO 2W integrado con Firebase en tiempo real.",
-          "Aplicación web funcional con dashboard.",
-          "Prototipo de hardware validado."
+          "Pico 2W enviando las lecturas a Firebase en tiempo real.",
+          "Sensor ENS160+AHT21 midiendo AQI, eCO₂, TVOC, temperatura y humedad.",
+          "Aplicación web con dashboard, mapa, escenas y API, validada en una prueba real."
         ]
       },
       {
         "heading": "Evolución",
         "icon": "fa-rocket",
         "items": [
-          "Agregar más sensores (CO₂, PM2.5).",
-          "Implementar modelo de IA predictivo.",
+          "Agregar sensor de material particulado (PM2.5).",
+          "Implementar modelo de IA predictivo para el AQI.",
           "Lanzar app móvil nativa."
         ]
       },
@@ -170,18 +362,29 @@
         ]
       }
     ],
-    "background": { "type": "color", "value": "#0a1a12" }
+    "background": {
+      "type": "color",
+      "value": "#0a1a12"
+    }
   },
   {
     "id": "slide-15",
     "layout": "center-word",
     "title": "¿Preguntas?",
-    "background": { "type": "video", "url": "../img/slides/video.mp4", "loop": true, "muted": true }
+    "background": {
+      "type": "video",
+      "url": "",
+      "loop": true,
+      "muted": true
+    }
   },
   {
     "id": "slide-16",
     "layout": "center-word",
     "title": "¡Gracias!",
-    "background": { "type": "image", "url": "../img/slides/thank-you.jpg" }
+    "background": {
+      "type": "image",
+      "url": "../img/slides/thank-you.jpg"
+    }
   }
 ]

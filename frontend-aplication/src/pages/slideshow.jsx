@@ -1,116 +1,29 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { db, auth } from '../components/firebase/firebase.jsx';
 import { useLocale, LANGUAGES } from '../context/LocaleContext.jsx';
 import slidePt from '../data/strings/slides/pt.json';
 import slideEn from '../data/strings/slides/en.json';
 import slideEs from '../data/strings/slides/es.json';
-import logo from '../img/logo.png';
+import { LAYOUTS, EditCtx, StylesCtx, T, getIn, setIn } from '../components/slideEditor/slideLayouts.jsx';
+import { EditToolbar, Filmstrip, PropsPanel, StylePanel } from '../components/slideEditor/SlideEditor.jsx';
+import IconPicker from '../components/slideEditor/IconPicker.jsx';
+import MediaPicker from '../components/slideEditor/MediaPicker.jsx';
+import { ensureFonts, usesCustomFont } from '../components/slideEditor/boxStyle.js';
 import '../css/slideshow.css';
 
-// ─── MAPEAMENTO DINÂMICO DOS ARQUIVOS (VITE) ─────────────────
-const slideImages = import.meta.glob('../img/slides/*.{png,jpg,jpeg,svg,PNG,JPG,JPEG}', { eager: true });
-const teamImages = import.meta.glob('../img/team/*.{png,jpg,jpeg,svg,PNG,JPG,JPEG}', { eager: true });
-const slideVideos = import.meta.glob(['../video/*.{mp4,webm,MP4,WEBM}', '../img/slides/*.{mp4,webm,MP4,WEBM}'], { eager: true });
-
-const getImage = (pathOrName) => {
-  if (!pathOrName) return null;
-  const fileName = pathOrName.split('/').pop().toLowerCase();
-  const slideEntry = Object.entries(slideImages).find(([k]) => k.toLowerCase().includes(fileName));
-  if (slideEntry) return slideEntry[1].default;
-  const teamEntry = Object.entries(teamImages).find(([k]) => k.toLowerCase().includes(fileName));
-  if (teamEntry) return teamEntry[1].default;
-  return pathOrName;
-};
-
-const getVideo = (pathOrName) => {
-  if (!pathOrName) return null;
-  const fileName = pathOrName.split('/').pop().toLowerCase();
-  const entry = Object.entries(slideVideos).find(([k]) => k.toLowerCase().includes(fileName));
-  return entry ? entry[1].default : pathOrName;
-};
-
+const SlideBullets = LAYOUTS.bullets;
 const slideDicts = { pt: slidePt, en: slideEn, es: slideEs };
 const FS = { col: 'slides', doc: 'current' };
+// Senha do apresentador e da edição. Fica no código do front-end: serve como trava
+// de uso, não como segurança (quem abrir o bundle consegue ler).
 const PRESENTER_PASSWORD = 'eco2024';
+const LOCALES = ['pt', 'en', 'es'];
+// Propriedades visuais copiadas para o slide de mesmo id nos outros idiomas. Os textos não são copiados.
+const SHARED_KEYS = ['layout', 'styles', 'background', 'media', 'icon', 'photos', 'hidden'];
+const newSlideId = () => `slide-${Date.now().toString(36)}`;
 
-// ─── COMPONENTES AUXILIARES DE MÍDIA ──────────────────────────
-const SlideBackground = ({ background }) => {
-  if (!background) return null;
-  if (background.type === 'color') return <div className="sl-bg-layer" style={{ backgroundColor: background.value }} />;
-  if (background.type === 'image') {
-    const imgUrl = getImage(background.url);
-    return <div className="sl-bg-layer sl-bg-img" style={{ backgroundImage: `url(${imgUrl})` }} />;
-  }
-  if (background.type === 'video') {
-    const videoUrl = getVideo(background.url);
-    return (
-      <div className="sl-bg-layer sl-bg-video">
-        <video src={videoUrl} autoPlay loop={background.loop !== false} muted={background.muted !== false} playsInline />
-      </div>
-    );
-  }
-  return null;
-};
-
-const SlideMediaElement = ({ media, className = "sl-media-content" }) => {
-  if (!media) return null;
-  if (media.type === 'image') return <img src={getImage(media.url)} alt="Conteúdo" className={className} />;
-  if (media.type === 'video') return <video src={getVideo(media.url)} controls autoPlay={media.autoplay} playsInline className={className} />;
-  return null;
-};
-
-// ─────────────────────────────────────────────────────────────
-// LAYOUTS DOS SLIDES
-// ─────────────────────────────────────────────────────────────
-const SlideCover = ({ slide }) => (
-  <div className="sl sl-cover"><SlideBackground background={slide.background} /><div className="sl-content-container"><div className="sl-cover-ring"><img src={logo} alt="EcoBreath" className="sl-cover-logo" /></div><h1 className="sl-cover-title">{slide.title}</h1>{slide.subtitle && <p className="sl-cover-sub">{slide.subtitle}</p>}<div className="sl-cover-bar" /></div></div>
-);
-const SlideTeam = ({ slide }) => (
-  <div className="sl sl-team"><SlideBackground background={slide.background} /><div className="sl-content-container"><h2 className="sl-h2">{slide.title}</h2><div className="sl-team-grid">{slide.members?.map((m, i) => { const av = getImage(m.avatar); return (<div key={i} className="sl-team-card"><div className="sl-team-avatar">{av ? <img src={av} alt={m.name} /> : <i className={`fas ${m.icon || 'fa-user'}`} />}</div><span className="sl-team-name">{m.name}</span></div>);})}</div></div></div>
-);
-const SlideBullets = ({ slide }) => (
-  <div className="sl sl-bullets"><SlideBackground background={slide.background} /><div className="sl-content-container">{slide.icon && <div className="sl-icon-badge"><i className={`fas ${slide.icon}`} /></div>}<h2 className="sl-h2">{slide.title}</h2><ul className="sl-bullet-list">{slide.bullets?.map((b, i) => <li key={i}><span className="sl-bullet-dot" />{b}</li>)}</ul>{slide.ods && <div className="sl-ods-container">{slide.ods.map((o, i) => <span key={i} className="sl-ods-badge">{o}</span>)}</div>}</div></div>
-);
-const SlideObjectives = ({ slide }) => (
-  <div className="sl sl-objectives"><SlideBackground background={slide.background} /><div className="sl-content-container">{slide.icon && <div className="sl-icon-badge"><i className={`fas ${slide.icon}`} /></div>}<h2 className="sl-h2">{slide.title}</h2><div className="sl-obj-items">{slide.items?.map((item, i) => <div key={i} className="sl-obj-row"><span className="sl-obj-arrow"><i className="fas fa-arrow-right" /></span><p>{item}</p></div>)}</div></div></div>
-);
-const SlideTools = ({ slide }) => {
-  const icon = (t) => ({ 'vs code': 'fa-code', 'firebase': 'fa-database', 'arduino ide': 'fa-microchip' }[t.toLowerCase()] || 'fa-toolbox');
-  return (<div className="sl sl-tools"><SlideBackground background={slide.background} /><div className="sl-content-container"><h2 className="sl-h2">{slide.title}</h2><div className="sl-tools-row">{slide.tools?.map((t, i) => <div key={i} className="sl-tool-card"><i className={`fas ${icon(t)}`} /><span>{t}</span></div>)}</div>{slide.description && <p className="sl-tools-desc">{slide.description}</p>}</div></div>);
-};
-const SlideDiagram = ({ slide }) => (
-  <div className="sl sl-diagram"><SlideBackground background={slide.background} /><div className="sl-content-container"><h2 className="sl-h2">{slide.title}</h2>{slide.media ? <div className="sl-diagram-media-wrapper"><SlideMediaElement media={slide.media} className="sl-diagram-img" /></div> : <div className="sl-diagram-body"><div className="sl-diagram-nodes">{slide.components?.map((c, i) => <div key={i} className="sl-diagram-node">{c}</div>)}</div></div>}</div></div>
-);
-const SlideMockup = ({ slide }) => (
-  <div className="sl sl-mockup"><SlideBackground background={slide.background} /><div className="sl-content-container sl-mockup-split"><div className="sl-mockup-info"><div className="sl-photo-chip"><i className="fas fa-display" /> {slide.title}</div>{slide.subtitle && <h3 className="sl-mockup-subtitle">{slide.subtitle}</h3>}<ul className="sl-mockup-fields">{slide.fields?.map((f, i) => <li key={i}><i className="fas fa-check-circle" /> {f}</li>)}</ul></div><div className="sl-mockup-preview"><SlideMediaElement media={slide.media} className="sl-mockup-media" /></div></div></div>
-);
-const SlideHardware = ({ slide }) => (
-  <div className="sl sl-hardware"><SlideBackground background={slide.background} /><div className="sl-content-container sl-hw-split"><div className="sl-hw-info"><h2 className="sl-h2">{slide.title}</h2>{slide.subtitle && <p className="sl-hw-sub">{slide.subtitle}</p>}<div className="sl-hw-grid">{(slide.components || slide.items)?.map((item, i) => <div key={i} className="sl-hw-card"><i className="fas fa-microchip" /><span>{typeof item === 'string' ? item : item.label}</span></div>)}</div></div>{slide.media && <div className="sl-hw-preview"><SlideMediaElement media={slide.media} className="sl-hw-media" /></div>}</div></div>
-);
-const SlideThreeCols = ({ slide }) => (
-  <div className="sl sl-three-cols"><SlideBackground background={slide.background} /><div className="sl-content-container"><h2 className="sl-h2">{slide.title}</h2><div className="sl-cols-divider" /><div className="sl-cols-row">{slide.cols?.map((col, i) => <div key={i} className="sl-col-card"><div className="sl-col-icon"><i className={`fas ${col.icon}`} /></div><h3>{col.heading}</h3><ul>{col.items?.map((item, j) => <li key={j}><i className="fas fa-circle-dot" /> {item}</li>)}</ul></div>)}</div></div></div>
-);
-const SlideCenterWord = ({ slide }) => (
-  <div className="sl sl-center-word"><SlideBackground background={slide.background} /><div className="sl-content-container"><h1 className="sl-cw-title">{slide.title}</h1></div></div>
-);
-const SlideStats = ({ slide }) => (
-  <div className="sl sl-stats"><SlideBackground background={slide.background} /><div className="sl-content-container">{slide.icon && <div className="sl-icon-badge"><i className={`fas ${slide.icon}`} /></div>}<h2 className="sl-h2">{slide.title}</h2><div className="sl-stats-grid">{slide.stats?.map((s, i) => <div key={i} className="sl-stat-card"><span className="sl-stat-number">{s.value}</span><span className="sl-stat-label">{s.label}</span></div>)}</div>{slide.footnote && <p className="sl-stat-footnote">{slide.footnote}</p>}</div></div>
-);
-const SlideIconList = ({ slide }) => (
-  <div className="sl sl-icon-list"><SlideBackground background={slide.background} /><div className="sl-content-container">{slide.icon && <div className="sl-icon-badge"><i className={`fas ${slide.icon}`} /></div>}<h2 className="sl-h2">{slide.title}</h2><div className="sl-ilist-grid">{slide.items?.map((item, i) => <div key={i} className="sl-ilist-card"><div className="sl-ilist-icon"><i className={`fas ${item.icon || 'fa-check'}`} /></div><div className="sl-ilist-text"><strong>{item.heading}</strong>{item.desc && <p>{item.desc}</p>}</div></div>)}</div></div></div>
-);
-const SlideHighlight = ({ slide }) => (
-  <div className="sl sl-highlight"><SlideBackground background={slide.background} /><div className="sl-content-container">{slide.icon && <div className="sl-icon-badge"><i className={`fas ${slide.icon}`} /></div>}<h2 className="sl-hl-title">{slide.title}</h2>{slide.subtitle && <p className="sl-hl-sub">{slide.subtitle}</p>}{slide.ods && <div className="sl-ods-container">{slide.ods.map((o, i) => <span key={i} className="sl-ods-badge">{o}</span>)}</div>}</div></div>
-);
-const SlideBlackout = () => (<div className="sl sl-blackout" />);
-
-const LAYOUTS = {
-  'cover': SlideCover, 'team': SlideTeam, 'bullets': SlideBullets, 'objectives': SlideObjectives,
-  'tools': SlideTools, 'diagram': SlideDiagram, 'mockup': SlideMockup, 'hardware': SlideHardware,
-  'hardware-spec': SlideHardware, 'three-cols': SlideThreeCols, 'center-word': SlideCenterWord,
-  'stats': SlideStats, 'icon-list': SlideIconList, 'highlight': SlideHighlight, 'blackout': SlideBlackout,
-};
 
 
 // ─────────────────────────────────────────────────────────────
@@ -411,8 +324,8 @@ const AnnotationOverlay = ({ visible, isPresenter, slideIndex }) => {
 // ─────────────────────────────────────────────────────────────
 // MODAL DE ROLE (Tela vs Apresentador)
 // ─────────────────────────────────────────────────────────────
-const RoleModal = ({ onSelect, onClose }) => {
-  const [mode, setMode] = useState(null); // null | 'password'
+const RoleModal = ({ onSelect, onClose, passwordOnly = false, title = 'Senha do Apresentador' }) => {
+  const [mode, setMode] = useState(passwordOnly ? 'password' : null); // null | 'password'
   const [pwd, setPwd] = useState('');
   const [error, setError] = useState(false);
 
@@ -443,7 +356,7 @@ const RoleModal = ({ onSelect, onClose }) => {
           </>
         ) : (
           <>
-            <h3>Senha do Apresentador</h3>
+            <h3>{title}</h3>
             <input
               type="password"
               value={pwd}
@@ -454,7 +367,7 @@ const RoleModal = ({ onSelect, onClose }) => {
               autoFocus
             />
             <div className="sl-modal-actions">
-              <button onClick={() => setMode(null)} className="sl-modal-cancel">Voltar</button>
+              <button onClick={() => (passwordOnly ? onClose() : setMode(null))} className="sl-modal-cancel">{passwordOnly ? 'Cancelar' : 'Voltar'}</button>
               <button onClick={handlePresenter} className="sl-modal-confirm">Entrar</button>
             </div>
           </>
@@ -464,13 +377,82 @@ const RoleModal = ({ onSelect, onClose }) => {
   );
 };
 
+// Grava `next` no idioma de origem e copia as propriedades visuais do slide editado
+// para o slide de mesmo id nos outros idiomas.
+// Só espelha se o slide de destino tem o mesmo id e o mesmo layout que o original antes da edição.
+const mirrorInto = (map, srcLocale, slideObj, next, prevLayout = slideObj.layout) => {
+  const out = { ...map, [srcLocale]: next };
+  LOCALES.forEach((l) => {
+    if (l === srcLocale) return;
+    const base = map[l] || slideDicts[l];
+    const i = base.findIndex((x) => x.id === slideObj.id && x.layout === prevLayout);
+    if (i < 0) return;
+    const t = { ...base[i] };
+    SHARED_KEYS.forEach((k) => { if (slideObj[k] === undefined) delete t[k]; else t[k] = slideObj[k]; });
+    out[l] = base.map((x, j) => (j === i ? t : x));
+  });
+  return out;
+};
+
 // ─────────────────────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────
 const Slideshow = () => {
   const { locale, setLocale } = useLocale();
-  const slides = slideDicts[locale] || slidePt;
   const navigate = useNavigate();
+
+  // Cópia editável por idioma (parte dos JSONs importados; Salvar grava no arquivo)
+  const [edited, setEdited] = useState({});
+  const [dirty, setDirty] = useState({});
+  const [editing, setEditing] = useState(false);
+  const [editUnlocked, setEditUnlocked] = useState(false);
+  const [showEditAuth, setShowEditAuth] = useState(false);
+  const [showProps, setShowProps] = useState(false);
+  const [mediaTarget, setMediaTarget] = useState(null); // { path, kind, value } da foto/mídia sendo trocada
+  const [iconTarget, setIconTarget] = useState(null); // { path, value } do ícone sendo trocado no slide
+  const [selected, setSelected] = useState(null); // elemento selecionado no slide (para estilo/posição)
+  const [editStatus, setEditStatus] = useState('');
+  const [history, setHistory] = useState([]); // pilha de desfazer: { locale, slides }
+  const slides = edited[locale] || slideDicts[locale] || slidePt;
+  const canEdit = import.meta.env.DEV;
+
+  const allSlides = { pt: edited.pt || slidePt, en: edited.en || slideEn, es: edited.es || slideEs };
+
+  // `mirror` = { slide, prevLayout }: quando informado, copia as propriedades visuais para os outros idiomas
+  const updateSlides = useCallback((next, mirror) => {
+    setHistory((h) => [...h.slice(-49), allSlides]);
+    setEdited((e) => (mirror ? mirrorInto({ ...allSlides, ...e }, locale, mirror.slide, next, mirror.prevLayout) : { ...e, [locale]: next }));
+    setDirty((d) => (mirror ? { pt: true, en: true, es: true } : { ...d, [locale]: true }));
+    setEditStatus('');
+  }, [locale, allSlides]);
+
+  const undo = useCallback(() => {
+    setHistory((h) => {
+      if (!h.length) return h;
+      setEdited(h[h.length - 1]);
+      setDirty({ pt: true, en: true, es: true });
+      return h.slice(0, -1);
+    });
+  }, []);
+
+  const saveSlides = useCallback(async () => {
+    const targets = LOCALES.filter((l) => dirty[l] || l === locale);
+    try {
+      for (const l of targets) {
+        const res = await fetch(`/__slides/save/${l}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(allSlides[l]),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
+      }
+      setDirty({ pt: false, en: false, es: false });
+      setEditStatus(`Salvo em ${targets.map((l) => `${l}.json`).join(', ')}`);
+    } catch (err) {
+      setEditStatus(`Erro ao salvar: ${err.message}. O salvamento só funciona com "npm run dev".`);
+    }
+  }, [locale, dirty, allSlides]);
 
   const [current, setCurrent] = useState(0);
   const [isAuth, setIsAuth] = useState(false);
@@ -487,6 +469,18 @@ const Slideshow = () => {
   const [animKey, setAnimKey] = useState(0);
   const [langOpen, setLangOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
+
+  // Exportar PDF: renderiza todos os slides do idioma atual em páginas 16:9 e abre a impressão
+  // do navegador (escolha "Salvar como PDF"). Ocultos pelo apresentador também entram.
+  useEffect(() => {
+    if (!printing) return undefined;
+    const done = () => { document.body.classList.remove('sl-printing'); setPrinting(false); };
+    document.body.classList.add('sl-printing');
+    window.addEventListener('afterprint', done);
+    const t = setTimeout(() => window.print(), 800); // tempo para imagens carregarem
+    return () => { clearTimeout(t); window.removeEventListener('afterprint', done); document.body.classList.remove('sl-printing'); };
+  }, [printing]);
 
   const syncRef = useRef(sync);
   const localeRef = useRef(locale);
@@ -543,9 +537,11 @@ const Slideshow = () => {
   // Encontra o próximo slide visível (pula ocultos)
   const getNextVisible = useCallback((from, dir) => {
     let idx = from + dir;
-    while (idx >= 0 && idx < slides.length && hiddenSlides.has(idx)) { idx += dir; }
+    // Na apresentação pula slides ocultos (pelo apresentador ou marcados como ocultos na edição); editando, navega por todos
+    const skip = (i) => !editing && (hiddenSlides.has(i) || slides[i]?.hidden);
+    while (idx >= 0 && idx < slides.length && skip(idx)) { idx += dir; }
     return (idx >= 0 && idx < slides.length) ? idx : from;
-  }, [slides.length, hiddenSlides]);
+  }, [slides, hiddenSlides, editing]);
 
   const goTo = useCallback((next, dir) => {
     if (!canControl) return;
@@ -559,6 +555,9 @@ const Slideshow = () => {
   useEffect(() => {
     const h = (e) => {
       if (!canControl) return;
+      // Não dispara atalhos enquanto o usuário digita (edição de texto, senha, JSON…)
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (e.key === 'ArrowLeft') prev();
       if (e.key === 'ArrowRight') next();
       if (e.key === 'b' || e.key === 'B') toggleBlackout();
@@ -570,6 +569,11 @@ const Slideshow = () => {
   }, [prev, next, canControl]);
 
   const toggleFs = () => {
+    if (editing) { // na edição só alterna a tela cheia do navegador; a interface de edição continua visível
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else document.documentElement.requestFullscreen?.().catch(() => {});
+      return;
+    }
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen();
       document.documentElement.setAttribute('data-fullscreen', 'true');
@@ -614,6 +618,116 @@ const Slideshow = () => {
     }
   };
 
+  // ── Edição visual ──
+  const replaceSlide = (obj) => updateSlides(
+    slides.map((s, i) => (i === current ? obj : s)),
+    { slide: obj, prevLayout: slides[current].layout },
+  );
+  const patchSlide = (p) => replaceSlide({ ...slides[current], ...p });
+  const setField = (path, val) => replaceSlide(setIn(slides[current], path, val));
+  const addItem = (path, blank) => {
+    const arr = getIn(slides[current], path);
+    replaceSlide(setIn(slides[current], path, [...(Array.isArray(arr) ? arr : []), blank]));
+  };
+  const removeItem = (path, i) => {
+    const arr = getIn(slides[current], path);
+    if (!Array.isArray(arr)) return;
+    replaceSlide(setIn(slides[current], path, arr.filter((_, k) => k !== i)));
+  };
+
+  const toggleSlideHidden = () => patchSlide({ hidden: slides[current].hidden ? undefined : true });
+  const goEdit = (i) => { setAnimDir(i >= current ? 'next' : 'prev'); setAnimKey((k) => k + 1); setCurrent(i); };
+  const addSlide = () => {
+    const fresh = { id: newSlideId(), layout: 'highlight', title: 'Novo slide', subtitle: 'Clique para editar', background: { type: 'color', value: '#0a1a12' } };
+    const next = [...slides];
+    next.splice(current + 1, 0, fresh);
+    updateSlides(next);
+    goEdit(current + 1);
+  };
+  const duplicateSlide = () => {
+    const next = [...slides];
+    next.splice(current + 1, 0, { ...JSON.parse(JSON.stringify(slides[current])), id: newSlideId() });
+    updateSlides(next);
+    goEdit(current + 1);
+  };
+  const deleteSlide = () => {
+    if (slides.length <= 1 || !window.confirm(`Excluir o slide ${current + 1}?`)) return;
+    updateSlides(slides.filter((_, i) => i !== current));
+    goEdit(Math.min(current, slides.length - 2));
+  };
+  const reorderSlides = (from, to) => {
+    if (to < 0 || to >= slides.length || from === to) return;
+    const next = [...slides];
+    const [it] = next.splice(from, 1);
+    next.splice(to, 0, it);
+    updateSlides(next);
+    goEdit(to);
+  };
+
+  // Estilo por elemento (posição, tamanho, fonte). "live" = durante arrasto/redimensionamento:
+  // atualiza a tela sem empilhar histórico a cada movimento; commitStyle() fecha um único passo de desfazer.
+  const dragBase = useRef(null);
+  const setStyle = (path, patch, opts = {}) => {
+    const cur = slides[current];
+    const next = { ...cur, styles: { ...(cur.styles || {}), [path]: { ...(cur.styles?.[path] || {}), ...patch } } };
+    // remove chaves undefined para o JSON ficar limpo
+    Object.keys(next.styles[path]).forEach((k) => next.styles[path][k] === undefined && delete next.styles[path][k]);
+    if (opts.live) {
+      if (!dragBase.current) dragBase.current = allSlides;
+      setEdited((e) => mirrorInto({ ...allSlides, ...e }, locale, next, slides.map((s, i) => (i === current ? next : s)), cur.layout));
+      setDirty({ pt: true, en: true, es: true });
+    } else {
+      replaceSlide(next);
+    }
+  };
+  const commitStyle = () => {
+    if (dragBase.current) {
+      const base = dragBase.current;
+      dragBase.current = null;
+      setHistory((h) => [...h.slice(-49), base]);
+    }
+  };
+  const resetStyle = (path) => {
+    const cur = slides[current];
+    const styles = { ...(cur.styles || {}) };
+    delete styles[path];
+    const next = { ...cur };
+    if (Object.keys(styles).length) next.styles = styles; else delete next.styles;
+    replaceSlide(next);
+  };
+
+  const editApi = {
+    setField, addItem, removeItem,
+    selected,
+    select: (p) => setSelected(p),
+    setStyle, commitStyle,
+    openProps: () => setShowProps(true),
+    pickIcon: (path, value) => setIconTarget({ path, value }),
+    pickMedia: (path, kind, value) => setMediaTarget({ path, kind, value }),
+  };
+
+  // Edição ocupa a tela toda (tela cheia do navegador), mantendo toolbar e painéis de edição visíveis
+  const enterEditFullscreen = () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  const startEditing = () => {
+    if (editUnlocked) { setEditing(true); enterEditFullscreen(); }
+    else setShowEditAuth(true);
+  };
+  const stopEditing = () => {
+    if (Object.values(dirty).some(Boolean) && !window.confirm('Há alterações não salvas. Sair da edição mesmo assim?')) return;
+    // Ao sair da edição, se o slide atual está oculto, vai para o visível mais próximo
+    if (slides[current]?.hidden) {
+      const ok = (i) => !slides[i].hidden;
+      let j = current; while (j < slides.length && !ok(j)) j++;
+      if (j >= slides.length) { j = current; while (j >= 0 && !ok(j)) j--; }
+      if (j >= 0) setCurrent(j);
+    }
+    setEditing(false);
+    setShowProps(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
+
   const toggleHideSlide = (idx) => {
     setHiddenSlides(prev => {
       const n = new Set(prev);
@@ -624,6 +738,13 @@ const Slideshow = () => {
 
   const slide = slides[Math.min(current, slides.length - 1)];
   const Layout = LAYOUTS[slide.layout] || SlideBullets;
+
+  // Carrega fontes do Google ao editar ou quando algum slide usa fonte própria
+  useEffect(() => {
+    if (editing || slides.some(usesCustomFont)) ensureFonts();
+  }, [editing, slides]);
+  // Ao trocar de slide, não mantém seleção de um elemento que pode não existir no outro
+  useEffect(() => { setSelected(null); }, [current, locale]);
   const nextSlideIdx = getNextVisible(current, 1);
   const nextSlide = nextSlideIdx !== current ? slides[nextSlideIdx] : null;
   const NextLayout = nextSlide ? (LAYOUTS[nextSlide.layout] || SlideBullets) : null;
@@ -644,7 +765,7 @@ const Slideshow = () => {
   };
 
   return (
-    <div className={`slideshow ${blackout ? 'sl-blackout-mode' : ''}`}>
+    <div className={`slideshow ${blackout ? 'sl-blackout-mode' : ''} ${editing ? 'se-editing' : ''}`}>
       {/* Progress bar */}
       {!fullscreen && (
         <div className="sl-progress">
@@ -697,6 +818,10 @@ const Slideshow = () => {
               </>
             )}
             {/* ── Sempre visíveis ── */}
+            <button className="sl-tbtn" onClick={() => setPrinting(true)} title="Exportar tudo como PDF"><i className="fas fa-file-pdf" /></button>
+            {canEdit && canControl && (
+              <button className={`sl-tbtn ${editing ? 'sl-tbtn-active' : ''}`} onClick={() => (editing ? stopEditing() : startEditing())} title="Editar slides"><i className="fas fa-pen-to-square" /></button>
+            )}
             <button className={`sl-tbtn ${sync ? 'sl-tbtn-active' : ''}`} onClick={handleSyncToggle} title={sync ? (role === 'presenter' ? 'Presenter' : 'Tela') : 'Modo Live (offline)'}>
               <i className={sync ? 'fas fa-wifi' : 'fas fa-wifi sl-icon-slashed'} />
             </button>
@@ -708,7 +833,12 @@ const Slideshow = () => {
       {/* Slide content */}
       {!blackout && (
         <div className={`sl-wrapper sl-anim-${animDir}`} key={animKey}>
-          <Layout slide={slide} />
+          <StylesCtx.Provider value={slide.styles || {}}>
+            <EditCtx.Provider value={editing ? editApi : null}>
+              <Layout slide={slide} />
+              <T as="p" className="sl-slide-caption" path="caption" value={slide.caption} placeholder="Legenda do slide (opcional)" />
+            </EditCtx.Provider>
+          </StylesCtx.Provider>
         </div>
       )}
 
@@ -717,8 +847,8 @@ const Slideshow = () => {
         <div className="sl-nav">
           <button className="sl-nav-btn" onClick={prev} disabled={!canControl || current === 0}><i className="fas fa-arrow-left" /></button>
           <div className="sl-nav-dots">
-            {slides.map((_, i) => (
-              <span key={i} className={`sl-dot ${i === current ? 'on' : ''} ${hiddenSlides.has(i) ? 'hidden-dot' : ''}`} onClick={() => canControl && goTo(i, i > current ? 'next' : 'prev')} />
+            {slides.map((s, i) => (
+              <span key={i} className={`sl-dot ${i === current ? 'on' : ''} ${hiddenSlides.has(i) || s.hidden ? 'hidden-dot' : ''}`} onClick={() => canControl && goTo(i, i > current ? 'next' : 'prev')} />
             ))}
           </div>
           <button className="sl-nav-btn" onClick={next} disabled={!canControl || current === slides.length - 1}><i className="fas fa-arrow-right" /></button>
@@ -747,9 +877,27 @@ const Slideshow = () => {
             </div>
           </div>
           <div className="sl-preview-content">
-            {nextSlide ? <NextLayout slide={nextSlide} /> : <div className="sl-preview-empty">Fim</div>}
+            {nextSlide
+              ? <StylesCtx.Provider value={nextSlide.styles || {}}><NextLayout slide={nextSlide} /></StylesCtx.Provider>
+              : <div className="sl-preview-empty">Fim</div>}
           </div>
         </div>
+      )}
+
+      {printing && createPortal(
+        <div className="sl-print-root">
+          {slides.filter((sl) => !sl.hidden).map((sl, i) => {
+            const L = LAYOUTS[sl.layout] || SlideBullets;
+            return (
+              <div className="slideshow sl-print-page" key={`${sl.id}-${i}`}>
+                <StylesCtx.Provider value={sl.styles || {}}>
+                  <EditCtx.Provider value={null}><L slide={sl} /><T as="p" className="sl-slide-caption" path="caption" value={sl.caption} /></EditCtx.Provider>
+                </StylesCtx.Provider>
+              </div>
+            );
+          })}
+        </div>,
+        document.body,
       )}
 
       {/* Whiteboard — presenter draws, screen sees */}
@@ -757,6 +905,79 @@ const Slideshow = () => {
 
       {/* Annotation overlay on slides — presenter draws, screen always shows if data exists */}
       <AnnotationOverlay visible={annotating || role === 'screen'} isPresenter={role === 'presenter'} slideIndex={current} />
+
+      {/* Edição visual (somente em dev, após senha) */}
+      {canEdit && editing && (
+        <>
+          <EditToolbar
+            layouts={Object.keys(LAYOUTS)}
+            layout={slide.layout}
+            dirty={Boolean(dirty[locale])}
+            status={editStatus}
+            canUndo={history.length > 0}
+            canLeft={current > 0}
+            canRight={current < slides.length - 1}
+            propsOpen={showProps}
+            hidden={Boolean(slide.hidden)}
+            onToggleHidden={toggleSlideHidden}
+            onLayout={(l) => patchSlide({ layout: l })}
+            onUndo={undo}
+            onAdd={addSlide}
+            onDuplicate={duplicateSlide}
+            onDelete={deleteSlide}
+            onMove={(d) => reorderSlides(current, current + d)}
+            onToggleProps={() => setShowProps((v) => !v)}
+            onSave={saveSlides}
+            onExit={stopEditing}
+          />
+          <Filmstrip slides={slides} current={current} onSelect={goEdit} onReorder={reorderSlides} onAdd={addSlide} />
+          {showProps && <PropsPanel slide={slide} onPatch={patchSlide} onReplace={replaceSlide} onClose={() => setShowProps(false)} />}
+          {selected && (
+            <StylePanel
+              path={selected}
+              style={slide.styles?.[selected]}
+              onChange={(p) => setStyle(selected, p)}
+              onReset={() => resetStyle(selected)}
+              onClose={() => setSelected(null)}
+            />
+          )}
+        </>
+      )}
+
+      {/* Seletor de ícones aberto a partir de um ícone dentro do slide */}
+      {canEdit && editing && iconTarget && (
+        <IconPicker
+          value={iconTarget.value}
+          onPick={(name) => setField(iconTarget.path, name)}
+          onClose={() => setIconTarget(null)}
+        />
+      )}
+
+      {/* Seletor de foto/vídeo aberto a partir de uma mídia dentro do slide */}
+      {canEdit && editing && mediaTarget && (
+        <MediaPicker
+          value={mediaTarget.value}
+          kind={mediaTarget.kind}
+          title={mediaTarget.kind === 'video' ? 'Trocar vídeo' : 'Trocar foto'}
+          onPick={(url, kind) => {
+            if (mediaTarget.path === 'media') {
+              const m = slides[current].media || {};
+              setField('media', { ...m, type: kind || m.type || 'image', url });
+            } else setField(mediaTarget.path, url);
+          }}
+          onClose={() => setMediaTarget(null)}
+        />
+      )}
+
+      {/* Senha para liberar a edição */}
+      {showEditAuth && (
+        <RoleModal
+          passwordOnly
+          title="Senha para editar"
+          onSelect={() => { setEditUnlocked(true); setShowEditAuth(false); setEditing(true); enterEditFullscreen(); }}
+          onClose={() => setShowEditAuth(false)}
+        />
+      )}
 
       {/* Role selection modal */}
       {showRoleModal && <RoleModal onSelect={handleRoleSelect} onClose={() => setShowRoleModal(false)} />}

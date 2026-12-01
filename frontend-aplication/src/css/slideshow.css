@@ -1499,3 +1499,122 @@ html[data-theme="light"] .sl-dot:hover { background: rgba(0, 0, 0, 0.2); }
   z-index: 60;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
+
+
+/* ════════════════════════════════════════
+   SLIDE: MEDIA / IFRAME — só a mídia, tela cheia
+════════════════════════════════════════ */
+.sl-media { padding: 0; }
+.sl-media::before, .sl-media::after { display: none; }
+
+.sl-media-full {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sl-media-fit {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  max-height: none;
+  border: 0;
+}
+
+.sl-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.sl-iframe-empty {
+  position: relative;
+  z-index: 5;
+  padding: 1rem 1.4rem;
+  border-radius: 12px;
+  border: 1px dashed var(--sl-border);
+  color: var(--sl-muted);
+  font-size: 0.9rem;
+}
+
+.sl-media-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 8;
+  max-width: 80%;
+  padding: 6px 16px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* Iframe dentro de slides com moldura (mockup, hardware, diagrama) */
+.sl-mockup-preview .sl-iframe,
+.sl-hw-preview .sl-iframe,
+.sl-diagram-media-wrapper .sl-iframe {
+  min-height: 360px;
+  max-height: none;
+}
+
+
+/* PNG: moldura transparente (sem fundo preto, borda ou sombra da caixa) */
+.sl-frame-clear {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.sl-frame-clear img {
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.35));
+}
+
+/* ── Exportar PDF: uma página 16:9 por slide ── */
+.sl-print-root { display: none; }
+@page { size: 1280px 720px; margin: 0; }
+@media print {
+  body.sl-printing > *:not(.sl-print-root) { display: none !important; }
+  body.sl-printing { background: #fff; margin: 0; overflow: visible; }
+  body.sl-printing .sl-print-root { display: block; }
+  .sl-print-page {
+    width: 1280px; height: 720px;
+    page-break-after: always; break-after: page;
+    overflow: hidden;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .sl-print-page .sl { animation: none; }
+}
+
+/* ── Galeria de fotos (teste real) ── */
+.sl-gal-alert {
+  display: inline-flex; align-items: center; gap: 0.6rem;
+  padding: 0.45rem 1.1rem; border-radius: 999px;
+  background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.6);
+  color: #fca5a5; font-weight: 700; font-size: 1rem;
+}
+.sl-gal-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; width: 100%; }
+.sl-gal-item { position: relative; margin: 0; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid var(--sl-border); }
+.sl-gal-item img { display: block; width: 100%; height: 36vh; object-fit: cover; }
+.sl-gal-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 0.4rem 0.6rem; font-size: 0.8rem; font-weight: 600; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); color: #fff; }
+@media (max-width: 900px) { .sl-gal-grid { grid-template-columns: repeat(2, 1fr); } .sl-gal-item img { height: 22vh; } }
+
+/* ── Legenda do slide (texto opcional no rodapé) ── */
+.sl-wrapper { position: relative; }
+.sl-slide-caption {
+  position: absolute; left: 50%; bottom: 3.4rem; transform: translateX(-50%);
+  z-index: 8; margin: 0; max-width: min(900px, 86vw);
+  padding: 0.35rem 1rem; border-radius: 999px; text-align: center;
+  font-size: 0.95rem; font-weight: 600; color: var(--sl-text);
+  background: var(--sl-surface); border: 1px solid var(--sl-border);
+  backdrop-filter: var(--sl-blur);
+}
+.sl-print-page .sl-slide-caption { bottom: 1.6rem; }
