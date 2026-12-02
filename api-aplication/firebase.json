@@ -1,9 +1,80 @@
 {
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "ecobreath-api",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        "test",
+        ".git",
+        "*.log"
+      ]
+    }
+  ],
   "hosting": {
+    "site": "ecobreathshield",
     "public": "dist",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
     "rewrites": [
-      { "source": "**", "destination": "/index.html" }
+      {
+        "source": "/api/ingest",
+        "function": {
+          "functionId": "ingest",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/deviceData",
+        "function": {
+          "functionId": "readDevice",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/deviceConfig",
+        "function": {
+          "functionId": "deviceConfig",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/deviceCommand",
+        "function": {
+          "functionId": "deviceCommand",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/publicDevices",
+        "function": {
+          "functionId": "publicDevices",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
     ]
+  },
+  "emulators": {
+    "functions": {
+      "port": 5101
+    },
+    "firestore": {
+      "port": 8181
+    },
+    "auth": {
+      "port": 9199
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
   }
 }

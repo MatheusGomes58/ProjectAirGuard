@@ -1,0 +1,7 @@
+# Chave do dispositivo (copiar de firmware/secrets.example.py)
+firmware/secrets.py
+# Saídas do simulador (geradas por pc/sim/run_sim.py, ~2 MB)
+pc/sim/out/
+__pycache__/
+*.pyc
+*.mpy

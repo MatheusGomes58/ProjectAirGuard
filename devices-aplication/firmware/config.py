@@ -25,9 +25,17 @@ I2C_FREQ      = 100000
 # --- Access Point ---
 AP_SSID     = "EcoBreath-AP"
 
-# --- Servidor da API ---
-SERVER_URL  = "https://aa50-35-222-196-102.ngrok-free.app/classificar/"
-DEVICE_UUID = "J3zCshT2v3ZgzS1wPIIG"
+# --- API EcoBreath (Cloud Function no Firebase) ---
+FW_VERSION = "2.1.0"
+API_HOST   = "us-central1-projectairguard.cloudfunctions.net"
+API_PATH   = "/ingest"
+DEVICE_ID  = "pico-001"   # mesmo "código" cadastrado no app (doc devices/pico-001)
+# Chave do dispositivo: fica em secrets.py (fora do git). Sem o arquivo, o envio
+# é recusado pela API com HTTP 401 e o display mostra "FALHA" na tela de conexão.
+try:
+    from secrets import DEVICE_KEY
+except ImportError:
+    DEVICE_KEY = ""
 
 # --- WiFi ---
 WIFI_RETRY_ATTEMPTS = 20

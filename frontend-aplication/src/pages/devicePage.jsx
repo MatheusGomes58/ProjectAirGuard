@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { db } from '../components/firebase/firebase.jsx';
+import { db, auth } from '../components/firebase/firebase.jsx';
+
+// API EcoBreath (Cloud Functions). Mesmo projeto Firebase do app.
+const API_URL = 'https://us-central1-projectairguard.cloudfunctions.net';
+const NET_MODE = {
+    wifi: ['Só Wi-Fi', 'Internet OK, Access Point desligado'],
+    hybrid: ['Wi-Fi + AP', 'Conectado; o AP desliga quando a internet responder'],
+    ap: ['Modo AP', 'Rede EcoBreath-AP ligada (192.168.4.1)'],
+    offline: ['Sem rede', 'Sem Wi-Fi e sem Access Point'],
+};
 import { MdPowerSettingsNew, MdDelete, MdArrowBack } from 'react-icons/md';
 import { WiHumidity, WiThermometer } from 'react-icons/wi';
 import '../css/devicePage.css';
@@ -24,6 +33,8 @@ export default function DevicePage() {
     const [showSP, setShowSP] = useState(false);
     const [showAct, setShowAct] = useState(false);
     const [showChart, setShowChart] = useState(false);
+    const [netMsg, setNetMsg] = useState('');
+    const [mapMsg, setMapMsg] = useState('');
     const gaugeRef = useRef(null);
     const chartRef = useRef(null);
     const relayChartRef = useRef(null);
@@ -101,6 +112,57 @@ export default function DevicePage() {
     function handleRemoveAct(id) {
         const acts = (data.actions || []).filter(a => a.id !== id);
         updateDoc({ actions: acts });
+    }
+
+    // Configuração enviada ao protótipo pela API (só o dono consegue).
+    async function sendConfig(patch) {
+        const user = auth.currentUser;
+        if (!user) throw new Error('Faça login novamente.');
+        const token = await user.getIdToken();
+        const r = await fetch(`${API_URL}/deviceConfig`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ device_id: deviceId, ...patch }),
+        });
+        const out = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(out.error || `HTTP ${r.status}`);
+        return out;
+    }
+
+    async function handlePublic(on) {
+        if (on && !data.location) setMapMsg('Defina a localização para o protótipo aparecer no mapa.');
+        try { await sendConfig({ public: on }); setMapMsg(on ? 'Visível no mapa público.' : 'Removido do mapa público.'); }
+        catch (e) { setMapMsg(`Erro: ${e.message}`); }
+    }
+
+    // Posição exata pelo GPS do celular (o navegador pede permissão).
+    function handleUseGps() {
+        if (!navigator.geolocation) { setMapMsg('Este navegador não tem GPS.'); return; }
+        setMapMsg('Obtendo o GPS… fique perto do protótipo.');
+        navigator.geolocation.getCurrentPosition(async (p) => {
+            try {
+                await sendConfig({ location: { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy), source: 'gps' } });
+                setMapMsg(`Localização salva (±${Math.round(p.coords.accuracy)} m).`);
+            } catch (e) { setMapMsg(`Erro: ${e.message}`); }
+        }, (e) => setMapMsg(`Não foi possível obter o GPS: ${e.message}`), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    }
+
+    // Pede ao protótipo para sair do Wi-Fi (ele esquece a rede e liga o AP).
+    async function handleWifiDisconnect() {
+        if (!window.confirm('Desconectar o protótipo do Wi-Fi?\n\nEle esquece a rede e volta a criar a rede "EcoBreath-AP". Para reconectar, entre nessa rede e abra http://192.168.4.1.')) return;
+        setNetMsg('Enviando…');
+        try {
+            const user = auth.currentUser;
+            if (!user) { setNetMsg('Faça login novamente.'); return; }
+            const token = await user.getIdToken();
+            const r = await fetch(`${API_URL}/deviceCommand`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ device_id: deviceId, type: 'wifi_disconnect' }),
+            });
+            const out = await r.json().catch(() => ({}));
+            setNetMsg(r.ok ? 'Pedido enviado. O protótipo desconecta no próximo envio para a nuvem.' : `Erro: ${out.error || r.status}`);
+        } catch (e) { setNetMsg(`Erro de rede: ${e.message}`); }
     }
 
     const temp = data.temperature ?? null;
@@ -206,6 +268,42 @@ export default function DevicePage() {
                         <div className="dp-card-title">Nomes dos Relés</div>
                         <div className="dp-cfg-row"><label>Relé 1</label><input defaultValue={relayNames['1']} onBlur={e => handleRelayName(1, e.target.value)} /></div>
                         <div className="dp-cfg-row"><label>Relé 2</label><input defaultValue={relayNames['2']} onBlur={e => handleRelayName(2, e.target.value)} /></div>
+                    </div>
+                    <div className="dp-card">
+                        <div className="dp-card-title">Mapa público</div>
+                        <div className="dp-info-row">
+                            <span>Mostrar no mapa público</span>
+                            <input type="checkbox" className="dp-check" checked={!!data.public} onChange={(e) => handlePublic(e.target.checked)} />
+                        </div>
+                        <div className="dp-hint" style={{ textAlign: 'left' }}>
+                            Qualquer pessoa vê no mapa o nome, a localização e os dados do sensor. Ninguém consegue configurar o protótipo pelo mapa.
+                        </div>
+                        <div className="dp-info-row">
+                            <span>Localização</span>
+                            <span>{data.location ? `${data.location.lat.toFixed(6)}, ${data.location.lng.toFixed(6)}${data.location.accuracy != null ? ` (±${data.location.accuracy} m)` : ''}` : 'não definida'}</span>
+                        </div>
+                        <button className="dp-net-btn dp-gps-btn" onClick={handleUseGps}>Usar a localização deste celular</button>
+                        {mapMsg && <div className="dp-hint">{mapMsg}</div>}
+                    </div>
+                    <div className="dp-card">
+                        <div className="dp-card-title">Rede do protótipo</div>
+                        {(() => {
+                            const net = data.device_network;
+                            const cmd = data.device_command;
+                            const pending = cmd && cmd.type === 'wifi_disconnect' && !cmd.done_at;
+                            const [title, desc] = NET_MODE[net?.mode] || ['—', 'O protótipo ainda não informou a rede.'];
+                            return (<>
+                                <div className="dp-info-row"><span>Modo</span><span className={`dp-net-badge ${net?.mode || ''}`}>{title}</span></div>
+                                <div className="dp-hint" style={{ textAlign: 'left' }}>{desc}</div>
+                                {net?.ssid && <div className="dp-info-row"><span>Wi-Fi</span><span>{net.ssid}{net.rssi != null ? ` · ${net.rssi} dBm` : ''}</span></div>}
+                                {net?.ip && <div className="dp-info-row"><span>IP</span><span>{net.ip}</span></div>}
+                                {net && <div className="dp-info-row"><span>Internet</span><span>{net.internet ? 'OK' : 'Sem acesso'}</span></div>}
+                                <button className="dp-net-btn" onClick={handleWifiDisconnect} disabled={pending || net?.mode === 'ap'}>
+                                    {pending ? 'Desconexão pendente…' : 'Desconectar Wi-Fi'}
+                                </button>
+                                {(netMsg || pending) && <div className="dp-hint">{pending ? 'Aguardando o protótipo executar.' : netMsg}</div>}
+                            </>);
+                        })()}
                     </div>
                     {data.last_seen && (<div className="dp-card">
                         <div className="dp-card-title">Informações</div>

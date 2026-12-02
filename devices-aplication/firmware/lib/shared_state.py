@@ -37,6 +37,11 @@ _language = "pt"       # "pt" | "en" | "es"
 _energy_saver = False
 _display_enabled = True
 
+# Status do envio para a nuvem (lido pelo display e pelo dashboard local)
+_cloud_state   = "idle"   # "idle" | "ok" | "error"
+_cloud_last_ok = None     # ticks_ms do último envio aceito
+_cloud_error   = ""
+
 _log_buffer = []
 _LOG_MAX    = 15
 _history    = []
@@ -59,6 +64,135 @@ def set_wifi_ap():
 
 def get_wifi_state():
     with _lock: return _wifi_status, _wifi_ssid, _wifi_ip
+
+_wifi_rssi = None     # dBm do Wi-Fi conectado (atualizado pelo Core 1)
+_internet = False     # True = Wi-Fi conectado E internet respondendo
+_ap_active = True     # Access Point "EcoBreath-AP" ligado
+_disconnect_req = False   # pedido de desconexão vindo do app/API
+
+def set_internet(v):
+    global _internet
+    with _lock: _internet = bool(v)
+
+def get_internet():
+    with _lock: return _internet
+
+def set_ap_active(v):
+    global _ap_active
+    with _lock: _ap_active = bool(v)
+
+def get_ap_active():
+    with _lock: return _ap_active
+
+_ap_off_at = None     # ticks_ms em que o AP deve ser desligado (após conectar)
+
+def schedule_ap_off(delay_ms):
+    import time
+    global _ap_off_at
+    with _lock: _ap_off_at = time.ticks_add(time.ticks_ms(), delay_ms)
+
+def ap_off_pending():
+    with _lock: return _ap_off_at is not None
+
+def ap_off_due():
+    """True (uma vez) quando chegou a hora agendada de desligar o AP."""
+    import time
+    global _ap_off_at
+    with _lock:
+        if _ap_off_at is None or time.ticks_diff(time.ticks_ms(), _ap_off_at) < 0:
+            return False
+        _ap_off_at = None
+        return True
+
+def request_disconnect():
+    """Pedido de desconectar do Wi-Fi (app/API). Atendido pelo Core 1."""
+    global _disconnect_req
+    with _lock: _disconnect_req = True
+
+def take_disconnect_request():
+    global _disconnect_req
+    with _lock:
+        v = _disconnect_req
+        _disconnect_req = False
+        return v
+
+# ==============================================================================
+# Localização e mapa público
+# ==============================================================================
+# A Pico 2W não tem GPS: a posição exata vem do GPS do celular/navegador do
+# usuário (painel local ou app) e fica salva na placa, que a envia à nuvem.
+_location = None          # {"lat", "lng", "accuracy", "source", "updated_at"}
+_public = False           # True = aparece no mapa público com os dados do sensor
+LOC_FILE = CONFIG_DIR + "/location.json"
+
+def set_location(lat, lng, accuracy=None, source="app", stamp=None):
+    """Valida e guarda a posição. Retorna o dicionário salvo ou None."""
+    global _location
+    try:
+        lat = float(lat); lng = float(lng)
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+        return None
+    loc = {"lat": round(lat, 6), "lng": round(lng, 6), "source": source,
+           "accuracy": int(accuracy) if isinstance(accuracy, (int, float)) and accuracy >= 0 else None,
+           "updated_at": stamp}
+    with _lock:
+        _location = loc
+    _save_location()
+    return loc
+
+def clear_location():
+    global _location
+    with _lock: _location = None
+    _save_location()
+
+def get_location():
+    with _lock: return dict(_location) if _location else None
+
+def set_public(v):
+    global _public
+    with _lock: _public = bool(v)
+    _save_location()
+
+def get_public():
+    with _lock: return _public
+
+def _save_location():
+    _ensure_config_dir()
+    try:
+        with open(LOC_FILE, 'w') as f:
+            ujson.dump({"location": _location, "public": _public}, f)
+    except: pass
+
+def load_location():
+    global _location, _public
+    try:
+        with open(LOC_FILE, 'r') as f:
+            d = ujson.load(f)
+        _public = bool(d.get("public", False))
+        loc = d.get("location")
+        if loc and "lat" in loc and "lng" in loc:
+            _location = loc
+    except: pass
+
+def get_network_info():
+    """Resumo da rede para o dashboard, a nuvem e o display."""
+    with _lock:
+        if _wifi_status == "CONNECTED":
+            # "hybrid" só existe nos segundos entre conectar e o AP desligar
+            mode = "wifi" if not _ap_active else "hybrid"
+        else:
+            mode = "ap" if _ap_active else "offline"
+        return {"mode": mode, "ssid": _wifi_ssid, "ip": _wifi_ip, "internet": _internet,
+                "ap_active": _ap_active, "rssi": _wifi_rssi}
+
+def set_wifi_rssi(v):
+    global _wifi_rssi
+    with _lock: _wifi_rssi = v
+
+def get_wifi_rssi():
+    with _lock: return _wifi_rssi
 
 # ==============================================================================
 # Net mode (ap | wifi | hybrid)
@@ -116,6 +250,26 @@ def set_preferences(theme=None, language=None, energy_saver=None, display_enable
             _display_enabled = display_enabled
     save_state()
     return get_preferences()
+
+# ==============================================================================
+# Cloud status
+# ==============================================================================
+def set_cloud_status(state, error=""):
+    global _cloud_state, _cloud_last_ok, _cloud_error
+    import time
+    with _lock:
+        _cloud_state = state
+        _cloud_error = error
+        if state == "ok":
+            _cloud_last_ok = time.ticks_ms()
+
+def get_cloud_status():
+    import time
+    with _lock:
+        age = None
+        if _cloud_last_ok is not None:
+            age = time.ticks_diff(time.ticks_ms(), _cloud_last_ok) // 1000
+        return {"state": _cloud_state, "error": _cloud_error, "age_s": age}
 
 # ==============================================================================
 # Log

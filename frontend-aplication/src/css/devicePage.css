@@ -80,3 +80,16 @@
     .dp-sensors{grid-template-columns:1fr 1fr}
     .dp-relays{grid-template-columns:1fr 1fr}
 }
+
+/* Rede do protótipo */
+.dp-net-badge{padding:3px 10px;border-radius:999px;font-weight:600;font-size:.75rem;background:rgba(138,154,146,.15)}
+.dp-net-badge.wifi{background:rgba(0,200,83,.15);color:#00C853}
+.dp-net-badge.hybrid{background:rgba(255,167,38,.15);color:#FFA726}
+.dp-net-badge.ap,.dp-net-badge.offline{background:rgba(255,82,82,.12);color:#FF5252}
+.dp-net-btn{margin-top:10px;width:100%;padding:10px;border-radius:12px;border:1.5px solid #FF5252;background:none;color:#FF5252;font-weight:600;cursor:pointer}
+.dp-net-btn:hover{background:rgba(255,82,82,.08)}
+.dp-net-btn:disabled{opacity:.5;cursor:not-allowed}
+
+.dp-check{width:20px;height:20px;accent-color:#00C853;cursor:pointer}
+.dp-gps-btn{border-color:#00C853;color:#00C853}
+.dp-gps-btn:hover{background:rgba(0,200,83,.08)}

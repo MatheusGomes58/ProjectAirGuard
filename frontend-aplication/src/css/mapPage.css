@@ -1,298 +1,174 @@
 /* =============================================
-   MAP PAGE
+   MAPA PÚBLICO — estilo Uber: mapa em tela cheia,
+   marcadores com o AQI e cartão inferior simples
    ============================================= */
-.mapPage {
-    width: 100%;
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    background-color: var(--color-bg);
-    padding-bottom: calc(var(--nav-height) + var(--safe-bottom) + 8px);
-}
-
-/* Header */
-.mapHeader {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 20px 20px 12px;
-    padding-top: calc(20px + var(--safe-top));
-    flex-shrink: 0;
-}
-
-.mapHeaderText {
-    flex: 1;
-}
-
-.mapGreeting {
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-    margin-bottom: 2px;
-}
-
-.mapTitle {
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: var(--color-text);
-}
-
-.mapStats {
-    display: flex;
-    gap: 8px;
-}
-
-.mapStatBadge {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    background: var(--color-primary-dim);
-    color: var(--color-primary);
-    border: 1px solid rgba(0, 200, 83, 0.2);
-    border-radius: var(--radius-full);
-    padding: 5px 12px;
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-
-/* Map container */
-.mapContainer {
-    flex: 1;
+.umap {
     position: relative;
-    margin: 0 16px 12px;
-    border-radius: var(--radius-lg);
+    width: 100%;
+    height: calc(100dvh - var(--nav-height, 64px) - var(--safe-bottom, 0px));
     overflow: hidden;
-    border: 1px solid var(--color-border);
-    min-height: 400px;
+    background: var(--color-bg);
 }
 
-.mapContainer .leaflet-container {
+.umap .leaflet-container {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
-    min-height: 400px;
     background: var(--color-surface);
+    z-index: 0;
 }
 
-/* Fix Leaflet tile filter for dark theme.
-   Apply only when dark theme is active (explicitly via html[data-theme="dark"]) or when
-   the user has no explicit preference and the system prefers dark. This avoids inverting tiles
-   on light mode which was breaking the map visuals. */
-html[data-theme="dark"] .mapContainer .leaflet-tile {
-    filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+html[data-theme="dark"] .umap .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
 }
 
-@media (prefers-color-scheme: dark) {
-
-    /* When the app has no explicit data-theme, follow system preference */
-    :root:not([data-theme]) .mapContainer .leaflet-tile {
-        filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
-    }
-}
-
-
-/* Device list below map */
-.mapDeviceList {
-    flex-shrink: 0;
-    padding: 0 16px 8px;
-}
-
-.mapDeviceListTitle {
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    margin-bottom: 8px;
-}
-
-.mapDeviceItem {
+/* Barra flutuante no topo */
+.umap-top {
+    position: absolute;
+    top: calc(12px + var(--safe-top, 0px));
+    left: 12px;
+    right: 12px;
+    z-index: 500;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    pointer-events: none;
+}
+.umap-top > * { pointer-events: auto; }
+
+.umap-search {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    padding: 12px 14px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: border-color var(--transition), transform var(--transition);
-}
-
-.mapDeviceItem:active {
-    transform: scale(0.98);
-}
-
-.mapDeviceItem:hover {
-    border-color: rgba(0, 200, 83, 0.25);
-}
-
-.mapDeviceItemIcon {
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    background: var(--color-primary-dim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-primary);
-    font-size: 16px;
-    flex-shrink: 0;
-}
-
-.mapDeviceItemInfo {
-    flex: 1;
-    min-width: 0;
-}
-
-.mapDeviceItemName {
-    font-size: 0.875rem;
-    font-weight: 600;
+    border-radius: 999px;
+    padding: 10px 16px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+    font-size: 0.85rem;
     color: var(--color-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
+.umap-search b { font-weight: 700; }
+.umap-search .dot { width: 8px; height: 8px; border-radius: 50%; background: #00C853; box-shadow: 0 0 8px #00C853; }
 
-.mapDeviceItemCoords {
-    font-size: 0.72rem;
-    color: var(--color-text-muted);
-    margin-top: 2px;
-}
-
-.mapDeviceItemBadge {
-    font-size: 0.7rem;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: var(--radius-full);
-}
-
-.mapDeviceItemBadge.on {
-    background: var(--color-primary-dim);
-    color: var(--color-primary);
-}
-
-.mapDeviceItemBadge.off {
-    background: var(--color-surface-2);
-    color: var(--color-text-muted);
-}
-
-/* Empty state */
-.mapEmptyState {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    padding: 64px 24px;
-    color: var(--color-text-muted);
-    text-align: center;
-}
-
-.mapEmptyState svg {
-    opacity: 0.35;
-}
-
-.mapEmptyState p {
-    font-size: 0.875rem;
-    line-height: 1.6;
-}
-
-/* Leaflet popup dark theme */
-.leaflet-popup-content-wrapper {
-    background: var(--color-surface) !important;
-    color: var(--color-text) !important;
-    border: 1px solid var(--color-border) !important;
-    border-radius: 12px !important;
-    box-shadow: var(--shadow-modal) !important;
-    padding: 0 !important;
-}
-
-.leaflet-popup-content {
-    margin: 12px 16px !important;
-    font-family: 'Inter', sans-serif !important;
-}
-
-.leaflet-popup-tip {
-    background: var(--color-surface) !important;
-}
-
-.leaflet-popup-close-button {
-    color: var(--color-text-muted) !important;
-}
-
-.popup-name {
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: var(--color-text);
-    margin-bottom: 4px;
-}
-
-.popup-status {
+.umap-chip {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    padding: 9px 12px;
     font-size: 0.75rem;
     font-weight: 600;
-    color: var(--color-primary);
-}
-
-.popup-status.off {
-    color: var(--color-text-muted);
-}
-
-/* Floating Theme Selector FAB */
-.themeFab {
-    position: fixed;
-    bottom: calc(var(--nav-height) + var(--safe-bottom) + 16px);
-    right: 16px;
-    display: flex;
-    flex-direction: column-reverse;
-    align-items: flex-end;
-    gap: 8px;
-    z-index: 999;
-}
-
-.fabMain {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    background: var(--color-surface);
-    border: 1px solid var(--color-glass-border);
-    color: var(--color-text-muted);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    color: var(--color-text);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
     cursor: pointer;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-    transition: color var(--transition), transform var(--transition);
-    backdrop-filter: blur(12px);
-}
-
-.fabMain:hover {
-    color: var(--color-primary);
-    transform: scale(1.08);
-}
-
-.fabOption {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-full);
-    padding: 7px 12px 7px 14px;
-    cursor: pointer;
-    font-size: 0.8rem;
-    color: var(--color-text-muted);
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-    backdrop-filter: blur(12px);
-    transition: color var(--transition), border-color var(--transition);
     white-space: nowrap;
 }
+.umap-chip.on { background: #00C853; color: #04130d; border-color: #00C853; }
 
-.fabOption:hover,
-.fabOption.active {
-    color: var(--color-primary);
-    border-color: rgba(0, 200, 83, 0.3);
+/* Botão "minha localização" */
+.umap-locate {
+    position: absolute;
+    right: 14px;
+    bottom: 22px;
+    z-index: 500;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: bottom 0.25s;
+}
+.umap.has-sheet .umap-locate { bottom: 230px; }
+
+/* Marcador: bolinha com o AQI (cor = qualidade) */
+.umap-pin {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font: 800 15px/1 Inter, system-ui, sans-serif;
+    border: 3px solid #fff;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    transition: transform 0.15s;
+}
+.umap-pin.mine { border-color: #FFD54F; }
+.umap-pin.off { filter: grayscale(0.85) opacity(0.75); }
+.umap-pin.sel { transform: scale(1.22); }
+.umap-pin-wrap { background: none; border: none; }
+
+/* Ponto azul "você está aqui" */
+.umap-me {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #2979FF;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 8px rgba(41, 121, 255, 0.2);
 }
 
-.fabOption .label {
-    font-weight: 600;
+/* Cartão inferior (bottom sheet) */
+.umap-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 600;
+    background: var(--color-surface);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.3);
+    padding: 10px 18px 18px;
+    animation: umapUp 0.22s ease-out;
+}
+@keyframes umapUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.umap-grab { width: 40px; height: 4px; border-radius: 4px; background: var(--color-border); margin: 0 auto 12px; }
+.umap-sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.umap-aqi {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font: 800 24px/1 Inter, system-ui, sans-serif;
+    flex-shrink: 0;
+}
+.umap-sheet-title { flex: 1; min-width: 0; }
+.umap-sheet-title h3 { font-size: 1.05rem; font-weight: 700; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.umap-sheet-title p { font-size: 0.78rem; color: var(--color-text-muted); margin-top: 2px; }
+.umap-close { border: none; background: var(--color-bg); color: var(--color-text); width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 1rem; }
+
+.umap-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.umap-metric { background: var(--color-bg); border-radius: 14px; padding: 10px 6px; text-align: center; }
+.umap-metric b { display: block; font-size: 1rem; font-weight: 700; color: var(--color-text); font-variant-numeric: tabular-nums; }
+.umap-metric span { font-size: 0.65rem; color: var(--color-text-muted); }
+.umap-foot { margin-top: 12px; font-size: 0.7rem; color: var(--color-text-muted); text-align: center; }
+
+.umap-empty {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 22px;
+    z-index: 500;
+    background: var(--color-surface);
+    border-radius: 16px;
+    padding: 14px 16px;
+    font-size: 0.82rem;
+    color: var(--color-text-muted);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+    margin-right: 60px;
+}
+
+@media (min-width: 900px) {
+    .umap-sheet { left: auto; right: 16px; bottom: 16px; width: 380px; border-radius: 22px; }
+    .umap.has-sheet .umap-locate { bottom: 22px; right: 410px; }
 }

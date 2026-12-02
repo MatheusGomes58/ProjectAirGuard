@@ -1,10 +1,14 @@
 # ==============================================================================
 # main.py — EcoBreath Merged | Raspberry Pi Pico 2W (MicroPython)
-# Core 0: Display + Sensores I2C (display_core.py)
-# Core 1: WiFi + Web + Cloud Sync (uasyncio)
+# Core 0: Display + botão HOME por IRQ (display_core.py) — nunca espera rede nem I2C
+# Core 1: Sensores I2C + WiFi + Web + envio para a API (uasyncio)
 #
 # Hardware: Display GC9A01 + ENS160 + AHT21 + Bateria + Botão (sem relés)
 # ==============================================================================
+import gc
+gc.collect()
+import gc9a01
+gc9a01.reserve()        # 115 KB contínuos ANTES do Wi-Fi/TLS fragmentar a RAM
 import _thread
 import utime
 import uasyncio as asyncio
@@ -25,7 +29,7 @@ def log(msg):
 
 
 # ==============================================================================
-# Task: Leitura dos sensores ENS160 + AHT21 (Core 1 — backup de Core 0)
+# Task: Leitura dos sensores ENS160 + AHT21 (único leitor do barramento I2C)
 # ==============================================================================
 async def sensor_task():
     i2c = I2C(0, sda=Pin(PIN_I2C_SDA), scl=Pin(PIN_I2C_SCL), freq=I2C_FREQ)
@@ -49,13 +53,15 @@ async def sensor_task():
 # Task: WiFi Monitor (reconecta se perder)
 # ==============================================================================
 async def wifi_monitor():
+    """Sinal do Wi-Fi para a tela + pedidos de desconexão do app/API."""
     while True:
-        await asyncio.sleep_ms(15000)
-        ssid, _ = wifi.load_wifi_properties()
-        if ssid and not wifi.is_connected():
-            log("[wifi] Reconectando...")
-            wifi.try_saved_wifi()
-        gc.collect()
+        await asyncio.sleep_ms(1000)
+        shared_state.set_wifi_rssi(wifi.get_rssi())
+        if shared_state.take_disconnect_request():
+            log("[rede] desconexão pedida pelo app: esquecendo a rede e ligando o AP")
+            await asyncio.sleep_ms(500)          # deixa a resposta HTTP sair antes
+            wifi.disconnect_wifi(forget=True)
+            gc.collect()
 
 
 # ==============================================================================
@@ -70,6 +76,7 @@ async def core1_main():
 
     # Load configs
     shared_state.load_state()
+    shared_state.load_location()
     cloud_sync.load_cloud_config()
 
     # Network — start AP
@@ -90,8 +97,8 @@ async def core1_main():
     # Start tasks
     asyncio.create_task(sensor_task())
 
-    if not wifi.is_connected():
-        asyncio.create_task(wifi.dns_server_task())
+    asyncio.create_task(wifi.dns_server_task())     # só responde com o AP ligado
+    asyncio.create_task(wifi.network_task(log))     # desliga o AP quando há internet
     asyncio.create_task(wifi_monitor())
     asyncio.create_task(web.start_web_server(port=80))
     asyncio.create_task(cloud_sync.cloud_sync_task())
@@ -140,7 +147,4 @@ utime.sleep_ms(1500)
 # Core 0: Now init display (SPI) and run
 import display_core
 display_core.init_display()
-display_core.draw_splash()
-display_core.draw_screen_start()
-display_core.wait_for_home()
 display_core.run()

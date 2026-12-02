@@ -1,0 +1,19 @@
+{
+  "name": "ecobreath-api-functions",
+  "version": "2.0.0",
+  "private": true,
+  "description": "API EcoBreath: recebe leituras do protótipo e grava no Firestore no formato do front",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "serve": "firebase emulators:start --only functions,firestore",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.10.0",
+    "firebase-functions": "^7.4.0"
+  }
+}

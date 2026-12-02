@@ -62,7 +62,7 @@ function P(p){
 // Atualiza todos os campos do dashboard com os dados da API
 function F(){
   fetch('/data').then(r=>r.json()).then(d=>{
-    var signature=JSON.stringify([d.temperature,d.humidity,d.aqi,d.tvoc,d.eco2,d.battery_volt,d.battery_pct,d.sta_connected,d.wifi_ssid,d.wifi_ip,d.ap_ip]);
+    var nw=d.network||{};var signature=JSON.stringify([d.temperature,d.humidity,d.aqi,d.tvoc,d.eco2,d.battery_volt,d.battery_pct,d.sta_connected,d.wifi_ssid,d.wifi_ip,d.ap_ip,nw.mode,nw.internet]);
     if(signature===lastDataSignature)return;
     lastDataSignature=signature;
     // Clima (AHT21)
@@ -79,8 +79,8 @@ function F(){
     document.getElementById('bp').textContent=d.battery_pct!==null?d.battery_pct+'%':'--';
 
     // WiFi
-    document.getElementById('ws').textContent=d.sta_connected?'WiFi':'AP';
-    document.getElementById('wst').textContent=d.sta_connected?'Conectado':'AP Mode';
+    document.getElementById('ws').textContent=nw.mode==='wifi'?'WiFi':nw.mode==='hybrid'?'WiFi + AP':'AP';
+    document.getElementById('wst').textContent=d.sta_connected?(nw.internet?(nw.ap_active?'Conectado (internet OK, desligando o AP)':'Conectado, só Wi-Fi (AP desligado)'):'Conectado, sem internet (AP ligado)'):'Modo AP';
     document.getElementById('wss').textContent=d.wifi_ssid||'--';
     document.getElementById('wip').textContent=d.wifi_ip||'--';
     document.getElementById('wap').textContent=d.ap_ip||'--';
@@ -205,7 +205,7 @@ function WC(){
       F();
     }).catch(()=>{document.getElementById('nl').innerHTML='<div class="ld" style="color:var(--dg)">Erro</div>';});
 }
-function DC(){fetch('/wifi/disconnect',{method:'POST'}).then(F);}
+function DC(){if(!confirm('Desconectar do Wi-Fi? A placa esquece a rede e volta a criar a rede EcoBreath-AP.'))return;fetch('/wifi/disconnect',{method:'POST'}).then(function(){alert('Conecte-se à rede EcoBreath-AP e abra http://192.168.4.1');});}
 
 // ============================================================
 // Cloud
@@ -309,6 +309,21 @@ function restartPolling(){
   auxTimer=setInterval(()=>{if(chO)fetchHist();if(lgO)fetchLog();},prefs.energy_saver?15000:5000);
 }
 
+// Localização e mapa público
+var loc={location:null,public:false};
+function showLoc(){var l=loc.location;document.getElementById('locNow').textContent=l?('Localização: '+l.lat.toFixed(6)+', '+l.lng.toFixed(6)+(l.accuracy!=null?' (±'+l.accuracy+' m)':'')+' · origem: '+l.source):'Sem localização definida.';var sw=document.getElementById('swPub');if(sw)sw.className='sw'+(loc.public?' on':'');}
+function loadLoc(){fetch('/location').then(r=>r.json()).then(d=>{loc=d;showLoc();}).catch(()=>{});}
+function postLoc(b){fetch('/location',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).then(d=>{if(d.status==='ok'){loc=d;showLoc();}else alert(d.message||'Erro');}).catch(()=>alert('Erro ao salvar'));}
+function togPub(){if(!loc.public&&!loc.location&&!confirm('Ainda não há localização. Ativar mesmo assim? A placa só aparece no mapa depois de ter uma localização.'))return;postLoc({public:!loc.public});}
+function parseLoc(t){var m=String(t).match(/@?(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);return m?{lat:parseFloat(m[1]),lng:parseFloat(m[2])}:null;}
+function saveLoc(){var p=parseLoc(document.getElementById('locIn').value);if(!p){alert('Formato: -23.550520, -46.633308 (ou um link do Google Maps)');return;}postLoc(p);}
+function useGps(){
+  // O navegador só libera o GPS em páginas seguras (https). O painel da placa é
+  // http, então na maioria dos celulares isso é bloqueado: use o app ou cole as coordenadas.
+  if(!window.isSecureContext||!navigator.geolocation){alert('O navegador bloqueia o GPS nesta página (http da placa). Use "Usar minha localização" no app EcoBreath ou cole as coordenadas.');return;}
+  navigator.geolocation.getCurrentPosition(function(p){postLoc({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:Math.round(p.coords.accuracy)});},function(e){alert('Não foi possível obter o GPS: '+e.message);},{enableHighAccuracy:true,timeout:15000});
+}
+
 // Init
-loadPrefs();F();fetchCl();drawGauge(0,'#8A9A92');
+loadPrefs();F();fetchCl();drawGauge(0,'#8A9A92');loadLoc();
 restartPolling();

@@ -1,69 +1,67 @@
-# EcoBreath Merged — Protótipo Unificado
+# EcoBreath — Protótipo (Raspberry Pi Pico 2W)
 
-Combina o **hardware do CODE_PROJECT** (display GC9A01, dual-core, bateria, botão) com a **lógica do PID_DHT** (controle PID, setpoints dinâmicos, ações, cloud sync, dashboard web completo).
+Monitor de qualidade do ar: Pico 2W + ENS160/AHT21 (AQI, eCO₂, TVOC, temperatura,
+umidade) + display redondo GC9A01 240×240 + bateria + botão HOME.
 
-## Arquitetura
+## Estrutura
 
 ```
-Core 0 (display_core.py):
-  - Display GC9A01 240x240 (SPI)
-  - Leitura DHT22
-  - Leitura bateria (ADC)
-  - Navegação por botão (4 telas)
-
-Core 1 (main.py → uasyncio):
-  - WiFi AP + STA
-  - DNS Captivo
-  - Web Server (dashboard completo)
-  - Controle PID (auto/manual)
-  - Relay Manager (2 digitais + 1 PWM + RPM)
-  - Cloud Sync (Firebase Realtime DB)
+devices-aplication/
+├── firmware/          ← SÓ ISTO vai para a Pico (≈178 KB)
+│   ├── main.py            ponto de entrada (Core 0 display, Core 1 rede/sensor)
+│   ├── config.py          pinos, Wi-Fi, endereço da API
+│   ├── display_core.py    telas, transição, botão HOME (IRQ)
+│   ├── gc9a01.py          driver do display
+│   ├── build.py           gera index.html do painel web na primeira execução
+│   ├── logo.bin           logo 80×80 do splash
+│   ├── secrets.example.py modelo da chave (copie para secrets.py; não vai p/ git)
+│   ├── fonts/             s.bin m.bin l.bin xl.bin
+│   ├── lib/               sensores, Wi-Fi, servidor web, envio p/ API
+│   └── web/               painel web local (index.html, style.css, app.js)
+├── pc/                ← fica no computador, NUNCA vai para a placa
+│   ├── deploy.py          grava firmware/ na Pico e apaga o que sobrar lá
+│   ├── limpar_pico.py     limpeza manual pelo Thonny (F5)
+│   ├── teste_botao_pico.py diagnóstico do botão (roda na Pico, pelo Thonny)
+│   ├── gen_fonts.py       gera firmware/fonts/*.bin
+│   ├── sim/               simulador e testes no MicroPython do PC
+│   ├── backup/            versões antigas
+│   └── legado/            arquivos web antigos da raiz (não usados)
+└── data/wifi.json     exemplo de Wi-Fi salvo (a Pico cria o dela em data/)
 ```
 
-## Telas do Display
+## Gravar na Pico
 
-1. **Sensores** — Temperatura e Umidade em tempo real
-2. **Relés** — Estado dos 3 relés + modo (Auto/Manual) + RPM
-3. **WiFi** — Status da conexão, SSID, IP
-4. **Bateria** — Voltagem e percentual
+### Opção A — script (recomendado)
+```bash
+pip install mpremote               # uma vez
+# feche o Thonny (ele segura a porta USB)
+python3 pc/deploy.py --check       # mostra o que vai e o tamanho
+python3 pc/deploy.py               # limpa a placa, copia firmware/ e reinicia
+```
+A limpeza apaga da Pico tudo que não está em `firmware/` (ex.: uma pasta
+`tools/` enviada por engano), mas mantém `data/` (Wi-Fi salvo), `secrets.py`
+e `index.html` (gerado na própria placa).
 
-## Como usar
+### Opção B — Thonny
+1. Stop/Restart. Abra `pc/limpar_pico.py` e aperte F5 (limpa a placa).
+2. No painel de arquivos do computador, entre na pasta **`firmware/`**.
+3. Selecione **todo o conteúdo de `firmware/`** (não a pasta `devices-aplication`),
+   botão direito → *Enviar para /*.
+4. Reinicie a Pico.
 
-1. Copie todos os arquivos para o Pico 2W via Thonny
-2. Estrutura no dispositivo:
-   ```
-   /main.py
-   /config.py
-   /gc9a01.py
-   /display_core.py
-   /build.py
-   /lib/__init__.py
-   /lib/shared_state.py
-   /lib/pid_controller.py
-   /lib/relay_manager.py
-   /lib/wifi_manager.py
-   /lib/web_server.py
-   /lib/cloud_sync.py
-   /web/index.html
-   /web/style.css
-   /web/app.js
-   ```
-3. Na primeira execução, `build.py` gera `index.html` inline
-4. Conecte ao AP "EcoBreath-AP" e acesse http://192.168.4.1
+## Testes no PC (sem placa)
+Na pasta `firmware/`, com o MicroPython do PC:
+```bash
+micropython ../pc/sim/test_button.py    # botão HOME (IRQ, debounce, prioridade)
+micropython ../pc/sim/test_loop.py      # loop principal
+micropython ../pc/sim/run_sim.py        # gera as telas em ../pc/sim/out/
+python3 ../pc/sim/to_png.py             # converte para PNG
+```
 
-## Pinout
-
+## Pinos
 | Função | GPIO |
-|--------|------|
-| Display SCK | 18 |
-| Display MOSI | 19 |
-| Display CS | 17 |
-| Display DC | 20 |
-| Display RST | 21 |
-| DHT22 | 16 |
-| Relé 1 | 14 |
-| Relé 2 | 15 |
-| PWM Fan | 12 |
-| Tach RPM | 13 |
-| Botão HOME | 22 |
-| Bateria ADC | 26 |
+|---|---|
+| Display SCK / MOSI / CS / DC / RST | 18 / 19 / 17 / 20 / 21 |
+| I²C SDA / SCL (ENS160 + AHT21) | 4 / 5 |
+| Botão HOME (para GND, pull-up interno) | 1 |
+| Bateria (ADC, divisor ÷2) | 26 |

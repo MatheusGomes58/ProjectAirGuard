@@ -87,6 +87,7 @@ async def _h_data(writer):
         "wifi_ip":       ip,
         "ap_ip":         wifi.get_ap_ip(),
         "sta_connected": wifi.is_connected(),
+        "network":       shared_state.get_network_info(),
         "preferences":   shared_state.get_preferences(),
     })
 
@@ -102,7 +103,8 @@ async def _h_wifi_connect(writer, body):
     password = params.get('password', '')
     if not ssid:
         _json_str(writer, '{"status":"error","message":"SSID vazio"}'); return
-    success, ip = wifi.connect_to_wifi(ssid, password, save=True)
+    # o AP desliga 8 s depois, para esta resposta (com o IP novo) chegar
+    success, ip = wifi.connect_to_wifi(ssid, password, save=True, keep_ap_ms=8000)
     if success:
         _json_str(writer, '{{"status":"ok","ssid":"{}","ip":"{}"}}'.format(ssid, ip))
     else:
@@ -110,9 +112,10 @@ async def _h_wifi_connect(writer, body):
 
 
 async def _h_wifi_disconnect(writer):
-    wifi.disconnect_wifi()
-    wifi.delete_wifi_properties()
-    _json_str(writer, '{"status":"ok"}')
+    # O monitor de rede (main.py) desconecta, esquece a rede e liga o AP logo
+    # depois que esta resposta sair (senão a conexão cairia antes da resposta).
+    shared_state.request_disconnect()
+    _json_str(writer, '{"status":"ok","message":"Desconectando: o AP EcoBreath-AP volta em alguns segundos"}')
 
 
 async def _h_cloud(writer, body):
@@ -122,6 +125,22 @@ async def _h_cloud(writer, body):
     if params:
         cloud_sync.set_cloud_config(int(params.get('interval', 30)), bool(params.get('enabled', False)))
     _json_response(writer, {"status": "ok", "cloud": cloud_sync.get_cloud_config()})
+
+
+async def _h_location(writer, body):
+    """GET: localização e visibilidade. POST {lat,lng,accuracy} | {clear:true} | {public:bool}."""
+    try: params = ujson.loads(body) if body else {}
+    except: params = {}
+    if "public" in params:
+        shared_state.set_public(bool(params["public"]))
+    if params.get("clear"):
+        shared_state.clear_location()
+    elif "lat" in params and "lng" in params:
+        if shared_state.set_location(params["lat"], params["lng"], params.get("accuracy"), "painel") is None:
+            _json_response(writer, {"status": "error", "message": "coordenadas inválidas"})
+            return
+    _json_response(writer, {"status": "ok", "location": shared_state.get_location(),
+                            "public": shared_state.get_public()})
 
 
 async def _h_preferences(writer, body):
@@ -161,6 +180,8 @@ async def _handle(reader, writer):
         elif path == '/cloud' and method == 'GET':
             from lib import cloud_sync
             _json_response(writer, {"cloud": cloud_sync.get_cloud_config()})
+        elif path == '/location' and method in ('GET', 'POST'):
+            await _h_location(writer, body if method == 'POST' else '')
         elif path == '/settings' and method in ('GET', 'POST'):
             await _h_preferences(writer, body if method == 'POST' else '')
         elif path in ('/generate_204', '/hotspot-detect.html', '/ncsi.txt', '/connecttest.txt', '/redirect'):
