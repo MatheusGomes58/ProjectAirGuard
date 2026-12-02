@@ -37,7 +37,7 @@ const DeviceModal = ({ open, handleClose, deviceData, editDevice }) => {
     const gaugeRef = useRef(null);
     const chartRef = useRef(null);
 
-    const deviceId = deviceData?.code || '';
+    const deviceId = deviceData?.id || deviceData?.code || '';
 
     // Listener tempo real
     useEffect(() => {

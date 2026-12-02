@@ -20,23 +20,26 @@
 # ==============================================================================
 import uasyncio as asyncio
 import ujson
+import utime
 import gc
+import os
 from lib import shared_state
 from lib import wifi_manager as wifi
+from lib import diag
 from config import CONFIG_DIR, API_HOST, API_PATH, DEVICE_ID, DEVICE_KEY, FW_VERSION
 
 CLOUD_FILE = CONFIG_DIR + "/cloud.json"
-TIMEOUT_S = 15
-BACKOFF_MAX_S = 300
+TIMEOUT_S = 30          # o handshake TLS da Pico 2W leva vários segundos
+LIVE_MS = 2000          # tempo quase real: estado e configurações a cada 2 s
+BACKOFF_MAX_S = 30      # após falha, tenta de novo em no máximo 30 s
 
-_sync_interval = 60
+_sync_interval = 10      # envio ao Firebase a cada 10 s (ajustável pelo app)
 _enabled = True
 _remote_stamp = None   # updated_at das preferências do app já aplicadas
 _cmd_seen = None       # id do último comando do app já executado (ex.: desconectar)
 
 
 def _ensure_config_dir():
-    import os
     try: os.stat(CONFIG_DIR)
     except OSError: os.mkdir(CONFIG_DIR)
 
@@ -52,31 +55,46 @@ def save_cloud_config():
 
 def load_cloud_config():
     global _sync_interval, _enabled
+    _enabled = True             # Firestore é parte obrigatória do produto
     try:
         with open(CLOUD_FILE, "r") as f:
             data = ujson.load(f)
-            _sync_interval = max(30, min(600, int(data.get("interval", 60))))
-            _enabled = bool(data.get("enabled", True))
+            _sync_interval = max(10, min(600, int(data.get("interval", 10))))
     except (OSError, ValueError):
         pass
 
 
-def set_cloud_config(interval, enabled):
+def set_cloud_config(interval, enabled=True):
     global _sync_interval, _enabled
-    _sync_interval = max(30, min(600, int(interval)))
-    _enabled = bool(enabled)
+    _sync_interval = max(10, min(600, int(interval)))
+    _enabled = True             # não permite desligar a sincronização com o Firestore
     save_cloud_config()
 
 
 def get_cloud_config():
     cfg = {"device_id": DEVICE_ID, "interval": _sync_interval, "enabled": _enabled,
-           "endpoint": "https://{}{}".format(API_HOST, API_PATH)}
+           "endpoint": "https://{}{}".format(API_HOST, API_PATH),
+           "format": "firestore-v2"}
     cfg.update(shared_state.get_cloud_status())
     return cfg
 
 
-def build_payload():
-    """Monta o JSON da leitura atual, ou None se ainda não há dados."""
+_last_hist_ms = 0
+HIST_MS = 60000          # histórico (Firestore) a cada 60 s; o estado vai a cada LIVE_MS
+
+
+def _hist_due():
+    global _last_hist_ms
+    now = utime.ticks_ms()
+    if utime.ticks_diff(now, _last_hist_ms) >= HIST_MS:
+        _last_hist_ms = now
+        return True
+    return False
+
+
+def build_payload(hist=False):
+    """Monta o JSON da leitura atual, ou None se ainda não há dados.
+    hist=True pede à API que grave também o histórico."""
     temp, hum, aqi, tvoc, eco2 = shared_state.get_sensor_data()
     if temp is None and aqi is None:
         return None
@@ -96,7 +114,14 @@ def build_payload():
         "location": shared_state.get_location(),   # posição exata (definida pelo usuário)
         "public": shared_state.get_public(),       # aparece no mapa público?
         "cmd_seen": _cmd_seen,                     # último comando já executado
+        "hist": hist,                              # True a cada 60 s: grava histórico
+        "wifi_list": shared_state.get_wifi_list(),  # últimas redes varridas (para o app)
     })
+
+
+def build_live():
+    """Estado para o tempo real: sem histórico, então não mexe no temporizador de 60 s."""
+    return build_payload(False)
 
 
 def apply_remote(resp):
@@ -114,7 +139,10 @@ def apply_remote(resp):
         return
     _remote_stamp = stamp
     shared_state.set_preferences(cfg.get("theme"), cfg.get("language"),
-                                 cfg.get("energy_saver"), cfg.get("display_enabled"))
+                                 cfg.get("energy_saver"), cfg.get("display_enabled"),
+                                 cfg.get("eco_brightness"), cfg.get("eco_refresh_s"),
+                                 cfg.get("eco_sleep_s"), cfg.get("eco_sensor_s"),
+                                 cfg.get("eco_ap_only"), cfg.get("eco_simple"))
     if isinstance(cfg.get("public"), bool):
         shared_state.set_public(cfg["public"])
     loc = cfg.get("location")
@@ -122,7 +150,7 @@ def apply_remote(resp):
         shared_state.set_location(loc.get("lat"), loc.get("lng"), loc.get("accuracy"),
                                   loc.get("source") or "app", loc.get("updated_at"))
     iv = cfg.get("interval")
-    if isinstance(iv, int) and 30 <= iv <= 600:
+    if isinstance(iv, int) and 10 <= iv <= 600:
         _sync_interval = iv
     shared_state.add_log("[cloud] preferências do app aplicadas")
 
@@ -142,6 +170,18 @@ def apply_command(resp):
     if cmd.get("type") == "wifi_disconnect":
         shared_state.add_log("[cloud] app pediu para desconectar do Wi-Fi")
         shared_state.request_disconnect()
+    elif cmd.get("type") == "alert":
+        shared_state.add_log("[cloud] alerta de emergência do app")
+        shared_state.set_alert(True)
+    elif cmd.get("type") == "wifi_scan":
+        shared_state.add_log("[cloud] app pediu a lista de redes Wi-Fi")
+        shared_state.request_wifi_scan()
+    elif cmd.get("type") == "wifi_connect":
+        ssid = cmd.get("ssid")
+        password = cmd.get("password") or ""
+        if isinstance(ssid, str) and ssid:
+            shared_state.add_log("[cloud] app pediu trocar para '{}'".format(ssid))
+            shared_state.request_wifi_change(ssid, password)
 
 
 def parse_status(head):
@@ -152,54 +192,128 @@ def parse_status(head):
         return 0
 
 
+_conn = None      # (reader, writer), usado somente pela task cloud_sync_task
+
+
+async def _close_conn():
+    global _conn
+    if _conn is not None:
+        try:
+            _conn[1].close()
+            await asyncio.wait_for(_conn[1].wait_closed(), TIMEOUT_S)
+        except Exception:
+            pass
+    _conn = None
+
+
 async def _post(body):
-    """POST HTTPS não bloqueante. Retorna (status_http, corpo)."""
-    reader = writer = None
-    try:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(API_HOST, 443, ssl=True), TIMEOUT_S)
-        data = body.encode()
-        req = ("POST {} HTTP/1.0\r\nHost: {}\r\nContent-Type: application/json\r\n"
-               "X-Device-Key: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n").format(
-                   API_PATH, API_HOST, DEVICE_KEY, len(data))
-        writer.write(req.encode())
-        writer.write(data)
-        await asyncio.wait_for(writer.drain(), TIMEOUT_S)
-        status = parse_status(await asyncio.wait_for(reader.readline(), TIMEOUT_S))
-        while True:                                   # pula os headers
-            line = await asyncio.wait_for(reader.readline(), TIMEOUT_S)
-            if not line or line == b"\r\n":
-                break
-        resp = await asyncio.wait_for(reader.read(1024), TIMEOUT_S)
-        return status, resp
-    finally:
-        if writer is not None:
-            try:
-                writer.close()
-                await writer.wait_closed()
-            except Exception:
-                pass
-        gc.collect()
+    """POST HTTPS em conexão persistente, usado por uma única task.
+
+    O handshake TLS da Pico é caro. Como não há mais uma segunda task usando a
+    conexão, o keep-alive reduz o atraso entre o PWA e o protótipo. Se o proxy
+    fechar a conexão, o próximo ciclo abre outra automaticamente.
+    """
+    global _conn
+    data = body.encode()
+    for tentativa in (1, 2):
+        try:
+            if _conn is None:
+                gc.collect()
+                _conn = await asyncio.wait_for(
+                    asyncio.open_connection(API_HOST, 443, ssl=True), TIMEOUT_S)
+            reader, writer = _conn
+            head = ("POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\n"
+                    "X-Device-Key: {}\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n").format(
+                        API_PATH, API_HOST, DEVICE_KEY, len(data)).encode()
+            writer.write(head)
+            writer.write(data)
+            await asyncio.wait_for(writer.drain(), TIMEOUT_S)
+            status = parse_status(await asyncio.wait_for(reader.readline(), TIMEOUT_S))
+            length = None
+            keep = True
+            while True:
+                line = await asyncio.wait_for(reader.readline(), TIMEOUT_S)
+                if not line or line == b"\r\n":
+                    break
+                low = line.lower()
+                if low.startswith(b"content-length:"):
+                    length = int(line.split(b":", 1)[1])
+                elif low.startswith(b"connection:") and b"close" in low:
+                    keep = False
+            if length is None:
+                keep = False
+                resp = await asyncio.wait_for(reader.read(4096), TIMEOUT_S)
+            else:
+                resp = b""
+                while len(resp) < length:
+                    chunk = await asyncio.wait_for(reader.read(length - len(resp)), TIMEOUT_S)
+                    if not chunk:
+                        break
+                    resp += chunk
+            if not keep:
+                await _close_conn()
+            return status, resp
+        except asyncio.TimeoutError:
+            await _close_conn()
+            raise
+        except Exception:
+            await _close_conn()
+            if tentativa == 2:
+                raise
+    raise OSError("POST sem resposta")
 
 
-async def send_once():
-    """Envia a leitura atual. Retorna True em sucesso."""
-    body = build_payload()
+async def live_sync_task():
+    """Compatibilidade para versões antigas que ainda criam esta task.
+
+    A sincronização agora fica em cloud_sync_task(), que é a única task que
+    acessa a rede. Manter duas tasks fazendo POST era a causa do travamento
+    após o primeiro envio em algumas versões do uasyncio/TLS.
+    """
+    return
+
+
+def _log_json(body):
+    """Registra o JSON exato que vai para o Firebase (uma linha por campo chave)."""
+    shared_state.add_log("[cloud] -> POST https://{}{} ({} bytes)".format(API_HOST, API_PATH, len(body)))
+    shared_state.add_log("[cloud]    json: " + body[:300])
+
+
+async def send_once(hist=None):
+    """Envia a leitura atual ao Firebase. Retorna True em sucesso.
+    Cada tentativa fica no log do painel. hist=None decide pelo relógio; o
+    loop realtime passa o valor explicitamente para não consumir o relógio
+    duas vezes."""
+    if hist is None:
+        hist = _hist_due()
+    body = build_payload(hist)
+    if hist:
+        diag.mem_sample('antes-envio')   # diagnóstico sem gravar flash a cada 2 s
     if body is None:
+        shared_state.add_log("[cloud] sem leitura do sensor ainda; envio adiado")
+        shared_state.set_cloud_status("error", "sem leitura do sensor")
         return False
+    _log_json(body)
     try:
         status, resp = await _post(body)
     except asyncio.TimeoutError:
         shared_state.set_cloud_status("error", "timeout")
-        shared_state.add_log("[cloud] timeout")
+        shared_state.add_log("[cloud] FALHA: timeout (sem resposta em {} s)".format(TIMEOUT_S))
         return False
     except Exception as e:
         shared_state.set_cloud_status("error", "rede: {}".format(e))
-        shared_state.add_log("[cloud] erro de rede: {}".format(e))
+        shared_state.add_log("[cloud] FALHA de rede: {}".format(e))
         return False
-    if status == 200:
+    if (status == 200):
+        try:
+            if ujson.loads(resp).get("realtime") is False:
+                shared_state.set_cloud_status("error", "Realtime Database indisponível")
+                shared_state.add_log("[cloud] API gravou, mas realtime falhou")
+                return False
+        except (ValueError, AttributeError):
+            pass
         shared_state.set_cloud_status("ok")
-        shared_state.add_log("[cloud] OK")
+        shared_state.add_log("[cloud] OK HTTP 200 - dados gravados no Firebase")
         apply_remote(resp)
         apply_command(resp)
         return True
@@ -209,25 +323,41 @@ async def send_once():
     except (ValueError, AttributeError):
         pass
     shared_state.set_cloud_status("error", msg)
-    shared_state.add_log("[cloud] " + msg)
+    shared_state.add_log("[cloud] FALHA " + msg)
     return False
 
 
 async def cloud_sync_task():
+    """Único loop de sincronização da placa.
+
+    Cada ciclo grava o estado atual no Realtime Database através da ingest.
+    A mesma requisição grava o histórico somente quando hist=True. Uma única
+    task evita concorrência no Wi-Fi/TLS e garante que uma exceção fique dentro
+    do ciclo, sem matar o loop inteiro.
+    """
     backoff = 0
-    await asyncio.sleep(10)   # dá tempo ao Wi-Fi e ao primeiro ciclo do sensor
+    offline_logged = False
+    await asyncio.sleep(2)   # primeiro sensor e Wi-Fi têm tempo de iniciar
     while True:
-        if not _enabled:
-            shared_state.set_cloud_status("idle")
-            await asyncio.sleep(5)
-            continue
-        if not wifi.is_connected():
-            await asyncio.sleep(5)
-            continue
-        ok = await send_once()
-        if ok:
-            backoff = 0
-            await asyncio.sleep(_sync_interval)
-        else:
-            backoff = 15 if backoff == 0 else min(BACKOFF_MAX_S, backoff * 2)
-            await asyncio.sleep(max(backoff, 15))
+        try:
+            if not wifi.is_connected():
+                if not offline_logged:
+                    shared_state.add_log("[cloud] protótipo OFFLINE: sem Wi-Fi, envio pausado")
+                    offline_logged = True
+                await asyncio.sleep(2)
+                continue
+            if offline_logged:
+                shared_state.add_log("[cloud] Wi-Fi voltou: retomando o envio")
+                offline_logged = False
+            ok = await send_once(_hist_due())
+            if ok:
+                backoff = 0
+                await asyncio.sleep_ms(LIVE_MS)
+            else:
+                backoff = 2 if backoff == 0 else min(BACKOFF_MAX_S, backoff * 2)
+                await asyncio.sleep(backoff)
+        except Exception as e:
+            # Nunca deixar uma falha inesperada encerrar a task realtime.
+            shared_state.set_cloud_status("error", "loop: {}".format(e))
+            shared_state.add_log("[cloud] loop protegido: {}".format(e))
+            await asyncio.sleep(15)

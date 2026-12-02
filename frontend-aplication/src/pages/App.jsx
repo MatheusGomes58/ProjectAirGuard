@@ -17,6 +17,7 @@ import ThemeManager from '../components/ThemeManager/ThemeManager';
 import LanguageFab from '../components/LanguageFab/LanguageFab';
 import { LocaleProvider, useLocale } from '../context/LocaleContext';
 import PrivateRoute from '../components/PrivateRoute/PrivateRoute';
+import SceneMonitor from '../components/sceneMonitor/SceneMonitor';
 
 function App() {
   useEffect(() => {
@@ -52,6 +53,7 @@ function AppContent() {
     <>
       {!isSlides && <ThemeManager />}
       {!isSlides && <LanguageFab />}
+      {!isSlides && <SceneMonitor />}
       <Routes>
         {/* ── Public routes ── */}
         <Route path="/" element={<AutenticationPage />} />

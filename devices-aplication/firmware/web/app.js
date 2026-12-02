@@ -5,9 +5,9 @@ var lastDataSignature='';
 var pollTimer=null;
 var auxTimer=null;
 var TXT={
-  pt:{brand:'EcoBreath',version:'Monitor v2.0',monitor:'Monitor',wifi:'WiFi',config:'Config',airQuality:'Qualidade do Ar (AQI)',climate:'Clima (AHT21)',temperature:'Temperatura',humidity:'Umidade',pollutants:'Poluentes (ENS160)',battery:'Bateria',voltage:'Voltagem',charge:'Carga',wifiConnection:'Conexao WiFi',status:'Status',disconnect:'Desconectar',networks:'Redes',scanWifi:'Escanear WiFi',scanHint:'Clique para escanear',cloudSync:'Cloud Sync (Firebase)',active:'Ativo',interval:'Intervalo',appearance:'Aparencia',theme:'Tema',themeHint:'Escolha a aparencia do painel',language:'Idioma',languageHint:'Textos do dashboard',darkMode:'Dark',lightMode:'Light',displayEnabled:'Tela local',displayHint:'Desliga a tela redonda para economizar',energySaver:'Economia de energia',energyHint:'Reduz brilho e atualizacoes',energyOptions:'Opcoes de economia',energyOptionsHint:'Desative funcoes extras para poupar bateria',energyOptionsClosed:'Ative a economia para ver estas opcoes'},
-  en:{brand:'EcoBreath',version:'Monitor v2.0',monitor:'Monitor',wifi:'WiFi',config:'Settings',airQuality:'Air Quality (AQI)',climate:'Climate (AHT21)',temperature:'Temperature',humidity:'Humidity',pollutants:'Pollutants (ENS160)',battery:'Battery',voltage:'Voltage',charge:'Charge',wifiConnection:'WiFi connection',status:'Status',disconnect:'Disconnect',networks:'Networks',scanWifi:'Scan WiFi',scanHint:'Tap to scan',cloudSync:'Cloud Sync (Firebase)',active:'Enabled',interval:'Interval',appearance:'Appearance',theme:'Theme',themeHint:'Choose the panel appearance',language:'Language',languageHint:'Dashboard text',darkMode:'Dark',lightMode:'Light',displayEnabled:'Local screen',displayHint:'Turn the round screen on or off',energySaver:'Energy saver',energyHint:'Reduces brightness and updates',energyOptions:'Power-saving options',energyOptionsHint:'Disable extra features to save battery',energyOptionsClosed:'Enable energy saver to see these options'},
-  es:{brand:'EcoBreath',version:'Monitor v2.0',monitor:'Monitor',wifi:'WiFi',config:'Config',airQuality:'Calidad del aire (AQI)',climate:'Clima (AHT21)',temperature:'Temperatura',humidity:'Humedad',pollutants:'Contaminantes (ENS160)',battery:'Bateria',voltage:'Voltaje',charge:'Carga',wifiConnection:'Conexion WiFi',status:'Estado',disconnect:'Desconectar',networks:'Redes',scanWifi:'Buscar WiFi',scanHint:'Pulsa para buscar',cloudSync:'Cloud Sync (Firebase)',active:'Activo',interval:'Intervalo',appearance:'Apariencia',theme:'Tema',themeHint:'Elige la apariencia del panel',language:'Idioma',languageHint:'Texto del dashboard',darkMode:'Dark',lightMode:'Light',displayEnabled:'Pantalla local',displayHint:'Enciende o apaga la pantalla redonda',energySaver:'Ahorro de energia',energyHint:'Reduce brillo y actualizaciones',energyOptions:'Opciones de ahorro',energyOptionsHint:'Desactiva funciones extra para ahorrar bateria',energyOptionsClosed:'Activa el ahorro para ver estas opciones'}
+  pt:{ecoBrightness:'Brilho da tela',ecoBrightnessHint:'Brilho usado no modo economia',ecoRefresh:'Atualizar a cada',ecoRefreshHint:'Frequência da tela em economia',ecoSleep:'Apagar após',ecoSleepHint:'Sem toque, a tela apaga',cloudTitle:'Nuvem (Firebase)',cloudSendHint:'Enviar leituras ao Firebase',brand:'EcoBreath',version:'Monitor v2.0',monitor:'Monitor',wifi:'WiFi',config:'Config',airQuality:'Qualidade do Ar (AQI)',climate:'Clima (AHT21)',temperature:'Temperatura',humidity:'Umidade',pollutants:'Poluentes (ENS160)',battery:'Bateria',voltage:'Voltagem',charge:'Carga',wifiConnection:'Conexao WiFi',status:'Status',disconnect:'Desconectar',networks:'Redes',scanWifi:'Escanear WiFi',scanHint:'Clique para escanear',cloudSync:'Cloud Sync (Firebase)',active:'Ativo',interval:'Intervalo',appearance:'Aparencia',theme:'Tema',themeHint:'Escolha a aparencia do painel',language:'Idioma',languageHint:'Textos do dashboard',darkMode:'Dark',lightMode:'Light',displayEnabled:'Tela local',displayHint:'Desliga a tela redonda para economizar',energySaver:'Economia de energia',energyHint:'Reduz brilho e atualizacoes',energyOptions:'Opcoes de economia',energyOptionsHint:'Desative funcoes extras para poupar bateria',energyOptionsClosed:'Ative a economia para ver estas opcoes'},
+  en:{ecoBrightness:'Screen brightness',ecoBrightnessHint:'Brightness used in energy saver',ecoRefresh:'Refresh every',ecoRefreshHint:'Screen refresh rate in energy saver',ecoSleep:'Turn off after',ecoSleepHint:'Screen turns off without touch',cloudTitle:'Cloud (Firebase)',cloudSendHint:'Send readings to Firebase',brand:'EcoBreath',version:'Monitor v2.0',monitor:'Monitor',wifi:'WiFi',config:'Settings',airQuality:'Air Quality (AQI)',climate:'Climate (AHT21)',temperature:'Temperature',humidity:'Humidity',pollutants:'Pollutants (ENS160)',battery:'Battery',voltage:'Voltage',charge:'Charge',wifiConnection:'WiFi connection',status:'Status',disconnect:'Disconnect',networks:'Networks',scanWifi:'Scan WiFi',scanHint:'Tap to scan',cloudSync:'Cloud Sync (Firebase)',active:'Enabled',interval:'Interval',appearance:'Appearance',theme:'Theme',themeHint:'Choose the panel appearance',language:'Language',languageHint:'Dashboard text',darkMode:'Dark',lightMode:'Light',displayEnabled:'Local screen',displayHint:'Turn the round screen on or off',energySaver:'Energy saver',energyHint:'Reduces brightness and updates',energyOptions:'Power-saving options',energyOptionsHint:'Disable extra features to save battery',energyOptionsClosed:'Enable energy saver to see these options'},
+  es:{ecoBrightness:'Brillo de la pantalla',ecoBrightnessHint:'Brillo usado en ahorro',ecoRefresh:'Actualizar cada',ecoRefreshHint:'Frecuencia de la pantalla en ahorro',ecoSleep:'Apagar después',ecoSleepHint:'Sin tocar, la pantalla se apaga',cloudTitle:'Nube (Firebase)',cloudSendHint:'Enviar lecturas a Firebase',brand:'EcoBreath',version:'Monitor v2.0',monitor:'Monitor',wifi:'WiFi',config:'Config',airQuality:'Calidad del aire (AQI)',climate:'Clima (AHT21)',temperature:'Temperatura',humidity:'Humedad',pollutants:'Contaminantes (ENS160)',battery:'Bateria',voltage:'Voltaje',charge:'Carga',wifiConnection:'Conexion WiFi',status:'Estado',disconnect:'Desconectar',networks:'Redes',scanWifi:'Buscar WiFi',scanHint:'Pulsa para buscar',cloudSync:'Cloud Sync (Firebase)',active:'Activo',interval:'Intervalo',appearance:'Apariencia',theme:'Tema',themeHint:'Elige la apariencia del panel',language:'Idioma',languageHint:'Texto del dashboard',darkMode:'Dark',lightMode:'Light',displayEnabled:'Pantalla local',displayHint:'Enciende o apaga la pantalla redonda',energySaver:'Ahorro de energia',energyHint:'Reduce brillo y actualizaciones',energyOptions:'Opciones de ahorro',energyOptionsHint:'Desactiva funciones extra para ahorrar bateria',energyOptionsClosed:'Activa el ahorro para ver estas opciones'}
 };
 
 function applyPrefs(){
@@ -21,6 +21,9 @@ function applyPrefs(){
   if(es)es.className='sw'+(prefs.energy_saver?' on':'');
   var ds=document.getElementById('displaySw');
   if(ds)ds.className='sw'+(prefs.display_enabled!==false?' on':'');
+  document.querySelectorAll('#ecoBrightCtl .seg-btn').forEach(function(b){b.className='seg-btn'+(+b.getAttribute('data-value')===prefs.eco_brightness?' active':'');});
+  document.querySelectorAll('#ecoRefreshCtl .seg-btn').forEach(function(b){b.className='seg-btn'+(+b.getAttribute('data-value')===prefs.eco_refresh_s?' active':'');});
+  document.querySelectorAll('#ecoSleepCtl .seg-btn').forEach(function(b){b.className='seg-btn'+(+b.getAttribute('data-value')===prefs.eco_sleep_s?' active':'');});
   var panel=document.getElementById('energyPanel');
   if(panel)panel.style.display=prefs.energy_saver?'block':'none';
   var hint=document.getElementById('energyOptionsHint');
@@ -42,12 +45,13 @@ function toggleEnergyPanel(){
 }
 
 // Tabela AQI UBA (1-5) do ENS160
+// Mesmas classes e cores do mapa (IQAr, CONAMA 506/2024).
 var AQI_INFO={
-  1:{label:'Excelente',color:'#00C853'},
-  2:{label:'Bom',      color:'#66BB6A'},
-  3:{label:'Regular',  color:'#FFEE58'},
-  4:{label:'Ruim',     color:'#FFA726'},
-  5:{label:'Pessimo',  color:'#FF5252'}
+  1:{label:'N1 Boa',         color:'#00C853'},
+  2:{label:'N2 Moderada',    color:'#FFEB3B'},
+  3:{label:'N3 Ruim',        color:'#FF9800'},
+  4:{label:'N4 Muito ruim',  color:'#F44336'},
+  5:{label:'N5 Péssima',     color:'#7B1FA2'}
 };
 
 function P(p){
@@ -305,25 +309,10 @@ function drawChart(data){
 function restartPolling(){
   if(pollTimer)clearInterval(pollTimer);
   if(auxTimer)clearInterval(auxTimer);
-  pollTimer=setInterval(F,prefs.energy_saver?10000:3000);
-  auxTimer=setInterval(()=>{if(chO)fetchHist();if(lgO)fetchLog();},prefs.energy_saver?15000:5000);
+  var ecoMs=(prefs.eco_refresh_s||5)*1000;
+  pollTimer=setInterval(F,prefs.energy_saver?ecoMs:5000);
+  auxTimer=setInterval(()=>{if(chO)fetchHist();if(lgO)fetchLog();},prefs.energy_saver?Math.max(ecoMs,30000):15000);
 }
 
-// Localização e mapa público
-var loc={location:null,public:false};
-function showLoc(){var l=loc.location;document.getElementById('locNow').textContent=l?('Localização: '+l.lat.toFixed(6)+', '+l.lng.toFixed(6)+(l.accuracy!=null?' (±'+l.accuracy+' m)':'')+' · origem: '+l.source):'Sem localização definida.';var sw=document.getElementById('swPub');if(sw)sw.className='sw'+(loc.public?' on':'');}
-function loadLoc(){fetch('/location').then(r=>r.json()).then(d=>{loc=d;showLoc();}).catch(()=>{});}
-function postLoc(b){fetch('/location',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).then(d=>{if(d.status==='ok'){loc=d;showLoc();}else alert(d.message||'Erro');}).catch(()=>alert('Erro ao salvar'));}
-function togPub(){if(!loc.public&&!loc.location&&!confirm('Ainda não há localização. Ativar mesmo assim? A placa só aparece no mapa depois de ter uma localização.'))return;postLoc({public:!loc.public});}
-function parseLoc(t){var m=String(t).match(/@?(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);return m?{lat:parseFloat(m[1]),lng:parseFloat(m[2])}:null;}
-function saveLoc(){var p=parseLoc(document.getElementById('locIn').value);if(!p){alert('Formato: -23.550520, -46.633308 (ou um link do Google Maps)');return;}postLoc(p);}
-function useGps(){
-  // O navegador só libera o GPS em páginas seguras (https). O painel da placa é
-  // http, então na maioria dos celulares isso é bloqueado: use o app ou cole as coordenadas.
-  if(!window.isSecureContext||!navigator.geolocation){alert('O navegador bloqueia o GPS nesta página (http da placa). Use "Usar minha localização" no app EcoBreath ou cole as coordenadas.');return;}
-  navigator.geolocation.getCurrentPosition(function(p){postLoc({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:Math.round(p.coords.accuracy)});},function(e){alert('Não foi possível obter o GPS: '+e.message);},{enableHighAccuracy:true,timeout:15000});
-}
 
-// Init
-loadPrefs();F();fetchCl();drawGauge(0,'#8A9A92');loadLoc();
 restartPolling();

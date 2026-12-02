@@ -13,10 +13,29 @@
 # Precisa do mpremote:  pip install mpremote
 # ==============================================================================
 import os
+import shutil
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def mpremote_bin():
+    """Encontra mpremote no PATH ou no ambiente virtual local do projeto."""
+    candidates = [
+        os.environ.get("MPREMOTE"),
+        os.path.join(os.path.dirname(HERE), ".venv-mpremote", "bin", "mpremote"),
+        os.path.join(os.path.dirname(HERE), ".venv", "bin", "mpremote"),
+        shutil.which("mpremote"),
+    ]
+    for path in candidates:
+        if path and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    sys.exit("mpremote não encontrado. Instale com: python3 -m pip install --user mpremote")
+
+
+MPREMOTE = mpremote_bin()
+
 FW = os.path.normpath(os.path.join(HERE, "..", "firmware"))
 SKIP_NAMES = {"__pycache__", "secrets.example.py"}
 SKIP_EXT = (".pyc",)
@@ -48,7 +67,9 @@ def report(files):
 
 
 def mpremote(*args, capture=False):
-    cmd = ["mpremote", "connect", "auto"] + list(args)
+    port = os.environ.get("PICO_PORT", "")
+    connection = ["connect", port] if port else ["connect", "auto"]
+    cmd = [MPREMOTE] + connection + list(args)
     if capture:
         return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
     subprocess.run(cmd, check=True)
@@ -84,7 +105,11 @@ for p in list(walk("/")):
             try: os.rmdir(p[:-1]); print("apagado", p)
             except OSError: pass
     elif rel not in keep:
-        os.remove(p); print("apagado", p)
+        try:
+            os.remove(p)
+            print("apagado", p)
+        except OSError:
+            pass
 print("DEPOIS livre=%%d KB de %%d KB" %% free())
 '''
 
@@ -95,9 +120,9 @@ def main():
     if "--check" in sys.argv:
         return
     try:
-        subprocess.run(["mpremote", "--version"], check=True, capture_output=True)
-    except (OSError, subprocess.CalledProcessError):
-        sys.exit("mpremote não encontrado. Instale com:  pip install mpremote")
+        subprocess.run([MPREMOTE, "--version"], check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        sys.exit("mpremote indisponível: {}".format(e))
 
     names = [p for p, _ in files]
     print("\n1/4 Limpando a Pico (mantém data/, secrets.py e index.html)...")
@@ -113,7 +138,11 @@ def main():
     print("\n2/4 Criando pastas...")
     dirs = sorted({os.path.dirname(p) for p in names if "/" in p})
     for d in dirs:
-        subprocess.run(["mpremote", "connect", "auto", "mkdir", ":" + d], capture_output=True)
+        port = os.environ.get("PICO_PORT", "")
+        connection = ["connect", port] if port else ["connect", "auto"]
+        result = subprocess.run([MPREMOTE] + connection + ["mkdir", ":" + d], capture_output=True, text=True)
+        if result.returncode != 0 and "File exists" not in result.stderr:
+            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
 
     print("\n3/4 Copiando {:.1f} KB...".format(total / 1024))
     for p in names:

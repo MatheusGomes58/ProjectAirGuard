@@ -23,6 +23,7 @@
     justify-content: space-around;
     width: 100%;
     background: var(--color-glass);
+    /* o :has() no CSS de mapPage.css deixa esta barra transparente na página do mapa */
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
     border: 1px solid var(--color-glass-border);

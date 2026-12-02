@@ -56,6 +56,22 @@
     font-size: 0.875rem;
 }
 
+/* Condição + nível AQI na mesma linha: a condição ocupa o espaço e o nível tem largura fixa */
+.conditionRow {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.conditionOperator {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.conditionThreshold {
+    flex: 0 0 104px;
+}
+
 /* Modal Actions */
 .modalActions {
     display: flex;

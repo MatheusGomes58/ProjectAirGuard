@@ -43,8 +43,13 @@ from array import array
 from micropython import const
 from gc9a01 import GC9A01, rgb, W, H
 from lib import shared_state
-from lib import qr
-from config import AP_SSID
+from config import AP_SSID, CONFIG_DIR
+_QR_SIZE = 29
+_QR_AP = bytes((254,145,227,252,17,180,80,110,184,244,187,116,164,197,219,1,
+64,244,46,193,120,145,7,250,170,175,224,12,114,0,163,38,17,44,163,114,249,41,214,95,138,195,88,44,18,121,91,224,204,84,103,147,136,187,83,51,55,119,202,210,6,75,51,9,112,234,60,156,93,250,91,136,108,60,48,93,248,128,64,84,91,251,219,171,48,65,115,25,186,94,191,197,209,83,143,174,169,202,55,4,226,71,143,235,162,196,128))
+_QR_APP = bytes((254,225,187,252,20,219,80,110,149,192,187,117,65,213,219,16,
+2,193,46,193,37,61,7,250,170,175,224,26,201,0,183,62,242,88,101,76,252,84,242,201,108,123,174,125,17,164,140,134,64,90,41,29,8,168,238,242,166,163,98,35,56,45,209,130,96,107,171,194,24,8,19,195,178,71,242,93,254,0,123,188,127,250,240,235,80,89,17,26,186,19,207,173,215,254,230,174,176,38,75,4,254,25,175,235,11,213,0))
+APP_URL = "https://projectairguard.web.app"   # app web (modo Wi-Fi)
 from config import (PIN_SPI_SCK, PIN_SPI_MOSI, PIN_DISP_CS, PIN_DISP_DC,
                     PIN_DISP_RST, PIN_HOME_BTN, PIN_BATTERY, PIN_BACKLIGHT)
 
@@ -124,21 +129,29 @@ CY = const(120)
 EDGE_R = const(118)        # raio usado para o anel externo
 SAFE_R = const(110)        # texto fica dentro deste raio (10 px da borda física)
 SCREENS = const(8)
+# Economia com interface simples: AQI (0), temperatura (3) e umidade (4)
+SIMPLE_SCREENS = (0, 3, 4)
 HOME_SCREEN = const(0)
 IDLE_RETURN_MS = const(60000)
 LONG_PRESS_MS = const(800)
+BATTERY_MS = const(120000)     # leitura da bateria a cada 2 min
+RESET_TAP_COUNT = const(20)    # vinte apertos curtos abrem a confirmação
+RESET_CONFIRM_MS = const(10000) # confirmação expira em 10 s
+RESET_SEQUENCE_MS = const(10000) # pausa maior reinicia a sequência de apertos
 DEBOUNCE_MS = const(40)
 REFRESH_MS = const(500)
 ECO_REFRESH_MS = const(5000)   # economia: atualiza a tela a cada 5 s
 ECO_SLEEP_MS = const(15000)    # economia: apaga a tela após 15 s sem toque
 SLIDE_STEPS = const(6)     # passos da transição (~120 ms no total)
 
+# Mesmas classes do mapa (IQAr, CONAMA 506/2024): N1 Boa, N2 Moderada, N3 Ruim,
+# N4 Muito ruim, N5 Péssima. O sensor entrega o UBA 1–5, que corresponde a N1–N5.
 AQI_NAMES = {
-    1: {"pt": "EXCELENTE", "en": "EXCELLENT", "es": "EXCELENTE"},
-    2: {"pt": "BOM",       "en": "GOOD",      "es": "BUENO"},
-    3: {"pt": "MODERADO",  "en": "MODERATE",  "es": "MODERADO"},
-    4: {"pt": "RUIM",      "en": "POOR",      "es": "MALO"},
-    5: {"pt": "PÉSSIMO",   "en": "UNHEALTHY", "es": "PÉSIMO"},
+    1: {"pt": "BOA (N1)",         "en": "GOOD (N1)",        "es": "BUENA (N1)"},
+    2: {"pt": "MODERADA (N2)",    "en": "MODERATE (N2)",    "es": "MODERADA (N2)"},
+    3: {"pt": "RUIM (N3)",        "en": "POOR (N3)",        "es": "MALA (N3)"},
+    4: {"pt": "MUITO RUIM (N4)",  "en": "VERY POOR (N4)",   "es": "MUY MALA (N4)"},
+    5: {"pt": "PÉSSIMA (N5)",     "en": "SEVERE (N5)",      "es": "PÉSIMA (N5)"},
 }
 
 LABELS = {
@@ -146,17 +159,17 @@ LABELS = {
            "bat": "BATERIA", "temp": "TEMPERATURA", "hum": "UMIDADE", "wait": "AQUECENDO",
            "cloud": "NUVEM", "on": "CONECTADO", "off": "SEM REDE", "ap": "MODO AP",
            "ok": "ENVIADO", "err": "FALHA", "idle": "DESLIGADA", "press": "PRESSIONE HOME",
-           "ago": "há {} s"},
+           "ago": "há {} s", "alert_title": "ALERTA", "alert_hint": "PRESSIONE HOME"},
     "en": {"qr_join": "SCAN TO JOIN THE WI-FI", "qr_open": "SCAN TO OPEN THE PANEL", "nonet": "NO INTERNET · AP ON", "hyb": "INTERNET OK · WI-FI ONLY", "eco2": "CO2 EQUIVALENT", "tvoc": "ORGANIC COMPOUNDS", "signal": "WI-FI SIGNAL", "lv": ("GREAT", "GOOD", "MODERATE", "POOR", "UNHEALTHY"), "tl": ("COLD", "COOL", "COMFORTABLE", "WARM", "HOT"), "hl": ("VERY DRY", "DRY", "IDEAL", "HUMID", "VERY HUMID"), "sl": ("WEAK", "POOR", "GOOD", "STRONG", "EXCELLENT"), "bl": ("CRITICAL", "LOW", "HALF", "GOOD", "FULL"), "noap": "NO WI-FI", "aqi": "AIR QUALITY", "gas": "GASES", "climate": "CLIMATE", "net": "NETWORK",
            "bat": "BATTERY", "temp": "TEMPERATURE", "hum": "HUMIDITY", "wait": "WARMING UP",
            "cloud": "CLOUD", "on": "CONNECTED", "off": "OFFLINE", "ap": "AP MODE",
            "ok": "SENT", "err": "FAILED", "idle": "DISABLED", "press": "PRESS HOME",
-           "ago": "{} s ago"},
+           "ago": "{} s ago", "alert_title": "ALERT", "alert_hint": "PRESS HOME"},
     "es": {"qr_join": "ESCANEE PARA CONECTAR", "qr_open": "ESCANEE PARA ABRIR", "nonet": "SIN INTERNET · AP ACTIVO", "hyb": "INTERNET OK · SOLO WI-FI", "eco2": "CO2 EQUIVALENTE", "tvoc": "COMPUESTOS ORGÁNICOS", "signal": "SEÑAL WI-FI", "lv": ("ÓPTIMO", "BUENO", "MODERADO", "MALO", "PÉSIMO"), "tl": ("FRÍO", "FRESCO", "CONFORTABLE", "CÁLIDO", "MUY CALIENTE"), "hl": ("MUY SECO", "SECO", "IDEAL", "HÚMEDO", "MUY HÚMEDO"), "sl": ("DÉBIL", "MALA", "BUENA", "FUERTE", "EXCELENTE"), "bl": ("CRÍTICA", "BAJA", "MEDIA", "BUENA", "LLENA"), "noap": "SIN WI-FI", "aqi": "CALIDAD DEL AIRE", "gas": "GASES", "climate": "CLIMA", "net": "CONEXIÓN",
            "bat": "BATERÍA", "temp": "TEMPERATURA", "hum": "HUMEDAD", "wait": "CALENTANDO",
            "cloud": "NUBE", "on": "CONECTADO", "off": "SIN RED", "ap": "MODO AP",
            "ok": "ENVIADO", "err": "FALLA", "idle": "APAGADA", "press": "PULSE HOME",
-           "ago": "hace {} s"},
+           "ago": "hace {} s", "alert_title": "ALERTA", "alert_hint": "PULSE HOME"},
 }
 
 BATTERY_TABLE = (
@@ -173,6 +186,9 @@ backlight_pwm = None
 language = "pt"
 theme = "dark"           # "dark" | "light" (vem do app/dashboard)
 eco = False              # modo economia de energia
+eco_brightness = 30     # brilho em economia (%): vem de shared_state
+eco_refresh_ms = 5000   # atualização em economia (ms)
+eco_sleep_ms = 15000    # apaga a tela após N ms sem toque em economia
 awake = True             # False = tela apagada
 display_on = True        # False = tela desligada pelo app
 screen = HOME_SCREEN
@@ -187,6 +203,10 @@ B_T0 = const(3)      # tick do último aperto
 B_LONG = const(4)    # 1 = toque longo pendente (vira "volta ao AQI")
 _btn = array("i", [0, 0, 0, 0, 0])
 _armed = True           # False só ao remontar a tela antiga após um abort
+_reset_taps = 0
+_reset_taps_at = 0
+_reset_confirm = False
+_reset_confirm_at = 0
 
 
 class Home(BaseException):
@@ -273,8 +293,41 @@ def sleep_ms(ms):
         time.sleep_ms(2)
 
 
+def _factory_reset():
+    """Apaga toda a configuração salva e reinicia.
+
+    Só é chamado depois da tela de confirmação e de um novo aperto do HOME.
+    Firmware e secrets.py não são tocados.
+    """
+    import os
+    try:
+        fb.fill(rgb(0, 0, 0))
+        text("RESET", CY, rgb(255, 255, 255))
+        tft.show()
+    except Exception:
+        pass
+    for name in ("wifi.json", "state.json", "location.json", "cloud.json", "qr.json", "diag.json"):
+        try:
+            os.remove(CONFIG_DIR + "/" + name)
+        except OSError:
+            pass
+    machine.reset()
+
+
+def _draw_reset_confirmation():
+    """Mostra a confirmação de reset e aguarda o próximo HOME."""
+    fb.fill(BG)
+    text("RESETAR", 65, RED, ("l", "m"))
+    text("DISPOSITIVO?", 105, TEXT, ("m", "s"))
+    text("PRESSIONE HOME", 150, YELLOW, ("m", "s"))
+    text("NOVAMENTE", 178, YELLOW, ("m", "s"))
+    text("EXPIRA EM 10 S", 210, MUTED, ("s",))
+    tft.show()
+
+
 def _watch_long_press():
-    """Se o botão continua apertado além de LONG_PRESS_MS, marca 'volta ao AQI'."""
+    """Depois de 0,8 s, marca toque longo para voltar ao AQI.
+    Reset só acontece pela sequência de vinte toques e confirmação."""
     b = _btn
     if b[B_DOWN] and b[B_T0] != -1 and time.ticks_diff(time.ticks_ms(), b[B_T0]) >= LONG_PRESS_MS:
         st = machine.disable_irq()
@@ -388,9 +441,13 @@ def fmt(v, pattern="{}", none="--"):
 # "assinatura" dos dados mostrados (para saber quando precisa redesenhar).
 # ==============================================================================
 # Cores dos 5 níveis (1 = melhor ... 5 = pior), iguais às do AQI
+# Classe 5 (Péssima) em roxo, igual ao mapa (#7B1FA2); as demais seguem a paleta atual.
+# Cores das classes N1–N5 iguais às do mapa (#00C853, #FFEB3B, #FF9800, #F44336, #7B1FA2).
+AQI_COLORS = (rgb(0, 200, 83), rgb(255, 235, 59), rgb(255, 152, 0), rgb(244, 67, 54), rgb(123, 31, 162))
+
 def level_color(n):
-    """Cor do nível 1 (melhor) a 5 (pior) na paleta atual."""
-    return (LIME, GOOD, YELLOW, ORANGE, RED)[max(1, min(5, n)) - 1]
+    """Cor da classe N1 (melhor) a N5 (pior), igual ao mapa."""
+    return AQI_COLORS[max(1, min(5, n)) - 1]
 
 
 def level(v, limits):
@@ -513,54 +570,37 @@ def screen_network():
     return (status, ssid, ip, rssi5, state, net["internet"], net["ap_active"])
 
 
-_qr_cache = [None, 0, None]   # texto, tamanho, módulos (gera só quando muda)
-
-
 def screen_connect():
-    """QR code para o celular:
-    * na rede Wi-Fi: http://<ip na rede>/ -> abre a página da placa no navegador
-      (o celular precisa estar na mesma rede Wi-Fi);
-    * em modo AP (sem Wi-Fi): QR de Wi-Fi -> o celular conecta sozinho na rede
-      EcoBreath-AP (depois a página fica em 192.168.4.1)."""
-    status, ssid, ip = shared_state.get_wifi_state()
-    net = shared_state.get_network_info()
+    """Mostra um dos dois QR fixos, sem gerar ou gravar QR em runtime.
+    O QR do AP conecta em EcoBreath-AP sem senha. O QR do app abre o PWA."""
+    status, _, _ = shared_state.get_wifi_state()
     accent = ACCENT[screen]
-    wifi_mode = status == "CONNECTED" and bool(ip)      # na rede Wi-Fi: link da página
+    wifi_mode = status == "CONNECTED"
     if wifi_mode:
-        payload = "http://{}/".format(ip)
-        title, line = t("qr_open"), ip
+        mod = _QR_APP
+        title, line = t("qr_open"), "projectairguard.web.app"
+        payload = APP_URL
     else:
-        payload = qr.wifi_payload(AP_SSID)
+        mod = _QR_AP
         title, line = t("qr_join"), AP_SSID
-    if _qr_cache[0] != payload:
-        _qr_cache[1], _qr_cache[2] = qr.encode(payload, check_home)
-        _qr_cache[0] = payload
-    size, mod = _qr_cache[1], _qr_cache[2]
-    px = 5 if size <= 29 else 4
-    side = (size + 2) * px                     # 1 módulo de borda branca
+        payload = "WIFI:T:nopass;S:EcoBreath-AP;;"
+    px = 5
+    side = (_QR_SIZE + 2) * px
     x0 = CX - side // 2
     y0 = 112 - side // 2
     light = rgb(255, 255, 255)
     dark = rgb(0, 0, 0)
-    fb.fill_rect(x0, y0, side, side, light)    # QR sempre preto no branco
+    fb.fill_rect(x0, y0, side, side, light)
     ox, oy = x0 + px, y0 + px
-    for y in range(size):
-        row = y * size
-        x = 0
-        while x < size:                        # junta módulos escuros seguidos
-            if mod[row + x]:
-                x1 = x
-                while x1 < size and mod[row + x1]:
-                    x1 += 1
-                fb.fill_rect(ox + x * px, oy + y * px, (x1 - x) * px, px, dark)
-                x = x1
-            else:
-                x += 1
-        if y % 8 == 0:
-            check_home()
+    for y in range(_QR_SIZE):
+        row = y * _QR_SIZE
+        for x in range(_QR_SIZE):
+            i = row + x
+            if mod[i // 8] & (1 << (7 - (i % 8))):
+                fb.fill_rect(ox + x * px, oy + y * px, px, px, dark)
     text(title, 24, accent, ("s",))
     text(line, 200, TEXT, ("s",))
-    return (payload,)
+    return (payload, wifi_mode)
 
 
 def read_battery():
@@ -704,13 +744,29 @@ def draw_splash():
 # ==============================================================================
 # Loop principal (Core 0)
 # ==============================================================================
+def _grey(c, k):
+    """Escurece um cinza rgb565 pelo fator k (0–1): o brilho em economia."""
+    v = ((c & 0xFF) << 8) | (c >> 8)          # rgb565 de volta
+    r = (v >> 11) & 0x1F
+    g = (v >> 5) & 0x3F
+    b = v & 0x1F
+    r, g, b = int(r * k), int(g * k), int(b * k)
+    out = (r << 11) | (g << 5) | b
+    return ((out & 0xFF) << 8) | (out >> 8)
+
+
 def set_palette():
     """Escolhe a paleta: economia > claro/escuro. Atualiza as cores globais."""
     global BG, RING_BG, TEXT, MUTED, LIME, GOOD, YELLOW, ORANGE, RED, BLUE, ACCENT, GRAD
     global GAS, HUM, TEMP
     if eco:
-        pal, ACCENT, GRAD = _ECO, _ACCENT_ECO, _GRAD_ECO
-        GAS = HUM = TEMP = (rgb(200, 200, 200),) * 5
+        # Sem controle de brilho no hardware: o brilho escolhido escurece os
+        # cinzas. 60 % = cinza claro, 30 % = médio, 10 % = bem escuro.
+        k = eco_brightness / 100
+        pal = tuple(_grey(c, k) for c in _ECO)
+        ACCENT = tuple(_grey(c, k) for c in _ACCENT_ECO)
+        GRAD = tuple(_grey(c, k) for c in _GRAD_ECO)
+        GAS = HUM = TEMP = (_grey(rgb(200, 200, 200), k),) * 5
     elif theme == "light":
         pal, ACCENT, GRAD = _LIGHT, _ACCENT_LIGHT, _GRAD_LIGHT
         GAS, HUM, TEMP = _GAS_LIGHT, _HUM_LIGHT, _TEMP_LIGHT
@@ -723,14 +779,18 @@ def set_palette():
 def _apply_prefs():
     """Lê tema, idioma, economia e tela ligada. Retorna True se o que aparece
     na tela mudou (precisa remontar)."""
-    global language, theme, eco, display_on
+    global language, theme, eco, display_on, eco_brightness, eco_refresh_ms, eco_sleep_ms
     prefs = shared_state.get_preferences()
+    new_bri = int(prefs.get("eco_brightness", 30))
+    eco_refresh_ms = int(prefs.get("eco_refresh_s", 5)) * 1000
+    eco_sleep_ms = int(prefs.get("eco_sleep_s", 15)) * 1000
     lang = prefs.get("language", "pt")
     th = prefs.get("theme", "dark")
     ec = bool(prefs.get("energy_saver", False))
     on = bool(prefs.get("display_enabled", True))
-    changed = (lang, th, ec) != (language, theme, eco)
+    changed = (lang, th, ec, new_bri) != (language, theme, eco, eco_brightness)
     language, theme, eco, display_on = lang, th, ec, on
+    eco_brightness = new_bri
     if changed:
         set_palette()
     _apply_brightness()
@@ -741,7 +801,7 @@ def _apply_brightness():
     if not display_on or not awake:
         set_brightness(0)
     else:
-        set_brightness(30 if eco else 100)
+        set_brightness(eco_brightness if eco else 100)
 
 
 def sleep_screen():
@@ -770,17 +830,52 @@ def _log_error(where, e):
         pass
 
 
+def _reset_confirmation_expired(now):
+    global _reset_confirm, _reset_taps
+    if _reset_confirm and time.ticks_diff(now, _reset_confirm_at) > RESET_CONFIRM_MS:
+        _reset_confirm = False
+        _reset_taps = 0
+        return True
+    return False
+
+
 def on_home(touches, long_press):
-    """Função do botão HOME. Toque = próxima tela; segurar = volta ao AQI.
-    Com a tela apagada (economia ou desligada pelo app), o toque só acorda."""
-    global display_on
+    """Toque = próxima tela; segurar = volta ao AQI.
+    Vinte toques curtos abrem a confirmação de reset. Um novo toque confirma;
+    sem confirmação por 10 s, a sequência é cancelada."""
+    global display_on, _reset_taps, _reset_taps_at, _reset_confirm, _reset_confirm_at
+    now = time.ticks_ms()
+    if _reset_confirm:
+        if time.ticks_diff(now, _reset_confirm_at) <= RESET_CONFIRM_MS:
+            if touches or long_press:
+                _reset_confirm = False
+                _reset_taps = 0
+                _factory_reset()
+                return
+        _reset_confirm = False
+        _reset_taps = 0
+    elif not long_press and touches:
+        if time.ticks_diff(now, _reset_taps_at) > RESET_SEQUENCE_MS:
+            _reset_taps = 0
+        _reset_taps += touches
+        _reset_taps_at = now
+        if _reset_taps >= RESET_TAP_COUNT:
+            _reset_taps = 0
+            _reset_confirm = True
+            _reset_confirm_at = now
+            _draw_reset_confirmation()
+            return
     if not awake or not display_on:
-        display_on = True              # acende até o app mandar desligar de novo
+        display_on = True
         wake_screen()
         go_to(screen, animate=False)
         return
     if long_press:
         target = HOME_SCREEN
+    elif eco and shared_state.get_preferences().get("eco_simple"):
+        order = SIMPLE_SCREENS
+        pos = order.index(screen) if screen in order else 0
+        target = order[(pos + touches) % len(order)]
     else:
         target = (screen + touches) % SCREENS
     go_to(target)
@@ -790,7 +885,7 @@ def _work(now, st):
     """Trabalho normal do Core 0 (tudo interrompível pelo HOME)."""
     if not awake:
         # tela apagada: só bateria e preferências; nada é desenhado
-        if time.ticks_diff(now, st[1]) >= 30000:
+        if time.ticks_diff(now, st[1]) >= BATTERY_MS:
             st[1] = now
             read_battery()
         if time.ticks_diff(now, st[2]) >= 1000:
@@ -804,13 +899,13 @@ def _work(now, st):
                 go_to(screen, animate=False)
         sleep_ms(50)
         return
-    if eco and time.ticks_diff(now, st[0]) >= ECO_SLEEP_MS:
+    if eco and time.ticks_diff(now, st[0]) >= eco_sleep_ms:
         sleep_screen()
         return
     if screen != HOME_SCREEN and time.ticks_diff(now, st[0]) >= IDLE_RETURN_MS:
         st[0] = now
         go_to(HOME_SCREEN)
-    if time.ticks_diff(now, st[1]) >= 5000:
+    if time.ticks_diff(now, st[1]) >= BATTERY_MS:
         st[1] = now
         read_battery()
     if time.ticks_diff(now, st[2]) >= 1000:
@@ -821,7 +916,7 @@ def _work(now, st):
         if not display_on:
             sleep_screen()                    # app desligou a tela
             return
-    if time.ticks_diff(now, st[3]) >= (ECO_REFRESH_MS if eco else REFRESH_MS):
+    if time.ticks_diff(now, st[3]) >= (eco_refresh_ms if eco else REFRESH_MS):
         st[3] = now
         refresh()
     sleep_ms(10)
@@ -834,6 +929,32 @@ def refresh():
     if sig != _shown:
         _shown = sig
         tft.show()
+
+
+# ==============================================================================
+# Alerta de emergência (vem do app pela nuvem): a tela pisca em vermelho até
+# o usuário apertar HOME. Enquanto estiver ativo, nada mais é desenhado.
+# ==============================================================================
+ALERT_BLINK_MS = const(400)    # meio ciclo do pisca (on/off)
+_alert_on = False              # True enquanto o alerta está ativo
+_alert_phase = False           # estado atual do pisca
+
+
+def _draw_alert_frame(on):
+    """Quadro do alerta: vermelho cheio (aceso) ou preto (apagado)."""
+    fb.fill(RED if on else BG)
+    text(t("alert_title"), 100, rgb(255, 255, 255), ("l", "m"))
+    text(t("alert_hint"), 150, rgb(255, 255, 255), ("s",))
+    tft.show()
+
+
+def _alert_loop():
+    """Um passo do pisca. Espera ALERT_BLINK_MS, mas acorda na hora se o HOME for
+    apertado: nesse caso levanta Home, e o loop principal desliga o alerta."""
+    global _alert_phase
+    _alert_phase = not _alert_phase
+    _draw_alert_frame(_alert_phase)
+    sleep_ms(ALERT_BLINK_MS)
 
 
 def run():
@@ -849,9 +970,46 @@ def run():
 
     now = time.ticks_ms()
     st = [now, time.ticks_add(now, -10000), now, now]   # toque, bateria, prefs, refresh
+    global _alert_on, _alert_phase
     while True:
         _watch_long_press()
+        now = time.ticks_ms()
+        _reset_confirmation_expired(now)
         touches, long_press = _take_home()
+
+        # Enquanto a confirmação estiver visível, nenhum refresh normal pode
+        # sobrescrever a mensagem. Um novo toque curto confirma o reset.
+        if _reset_confirm:
+            if touches and not long_press:
+                try:
+                    on_home(touches, long_press)
+                except Exception as e:
+                    _log_error("reset", e)
+            else:
+                time.sleep_ms(20)
+            continue
+
+        if _alert_on and (touches or long_press):
+            # HOME desliga o alerta e volta à tela normal
+            _alert_on = False
+            shared_state.set_alert(False)
+            st[0] = st[3] = time.ticks_ms()
+            _alert_phase = False
+            go_to(HOME_SCREEN)
+            continue
+        if not _alert_on and shared_state.get_alert():
+            _alert_on = True
+            _alert_phase = False
+            wake_screen()
+        if _alert_on:
+            try:
+                _alert_loop()
+            except Home:
+                # HOME apertado durante o pisca: o próximo passo do loop o consome
+                pass
+            except Exception as e:
+                _log_error("alert", e)
+            continue
         if touches or long_press:
             # 1º: a função do HOME, antes de qualquer outra coisa
             st[0] = st[3] = time.ticks_ms()

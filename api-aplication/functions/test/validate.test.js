@@ -81,6 +81,14 @@ test("localização: aceita válida, arredonda e recusa 0,0/fora da faixa", () =
   assert.equal(validateLocation({ lat: "x", lng: 1 }), null);
 });
 
+test("config: economia inclui ciclo do sensor e modos de rede/interface", () => {
+  const r = validateConfig({ eco_sensor_s: 10, eco_ap_only: true, eco_simple: false });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.config, { eco_sensor_s: 10, eco_ap_only: true, eco_simple: false });
+  assert.equal(validateConfig({ eco_sensor_s: 3 }).ok, false);
+  assert.equal(validateConfig({ eco_ap_only: "sim" }).ok, false);
+});
+
 test("config: public e location", () => {
   assert.equal(validateConfig({ public: true }).config.public, true);
   assert.equal(validateConfig({ public: "sim" }).ok, false);

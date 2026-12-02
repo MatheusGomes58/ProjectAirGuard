@@ -57,7 +57,8 @@
       "url": "",
       "loop": true,
       "muted": true
-    }
+    },
+    "hidden": true
   },
   {
     "id": "slide-5",
@@ -72,7 +73,8 @@
     "background": {
       "type": "image",
       "url": "../img/slides/objectives-bg.jpg"
-    }
+    },
+    "hidden": true
   },
   {
     "id": "slide-6",
@@ -96,7 +98,176 @@
       "fa-code",
       "fa-atom",
       "fa-database"
-    ]
+    ],
+    "hidden": true
+  },
+  {
+    "id": "slide-aqi-scale",
+    "layout": "aqi-scale",
+    "title": "Escalas de qualidade do ar (AQI)",
+    "icon": "fa-gauge-high",
+    "scale": [
+      {
+        "name": "N1 · Boa",
+        "range": "IQAr 0–40",
+        "color": "#00C853",
+        "values": [
+          {
+            "k": "MP2,5",
+            "v": "0–15 µg/m³"
+          },
+          {
+            "k": "MP10",
+            "v": "0–45 µg/m³"
+          },
+          {
+            "k": "O₃",
+            "v": "0–100 µg/m³"
+          },
+          {
+            "k": "CO",
+            "v": "0–9 ppm"
+          },
+          {
+            "k": "NO₂",
+            "v": "0–200 µg/m³"
+          },
+          {
+            "k": "SO₂",
+            "v": "0–40 µg/m³"
+          }
+        ]
+      },
+      {
+        "name": "N2 · Moderada",
+        "range": "IQAr 41–80",
+        "color": "#FFEB3B",
+        "values": [
+          {
+            "k": "MP2,5",
+            "v": "16–50 µg/m³"
+          },
+          {
+            "k": "MP10",
+            "v": "46–100 µg/m³"
+          },
+          {
+            "k": "O₃",
+            "v": "101–130 µg/m³"
+          },
+          {
+            "k": "CO",
+            "v": "9,1–11 ppm"
+          },
+          {
+            "k": "NO₂",
+            "v": "201–240 µg/m³"
+          },
+          {
+            "k": "SO₂",
+            "v": "41–50 µg/m³"
+          }
+        ]
+      },
+      {
+        "name": "N3 · Ruim",
+        "range": "IQAr 81–120",
+        "color": "#FF9800",
+        "values": [
+          {
+            "k": "MP2,5",
+            "v": "51–75 µg/m³"
+          },
+          {
+            "k": "MP10",
+            "v": "101–150 µg/m³"
+          },
+          {
+            "k": "O₃",
+            "v": "131–160 µg/m³"
+          },
+          {
+            "k": "CO",
+            "v": "11,1–13 ppm"
+          },
+          {
+            "k": "NO₂",
+            "v": "241–320 µg/m³"
+          },
+          {
+            "k": "SO₂",
+            "v": "51–365 µg/m³"
+          }
+        ]
+      },
+      {
+        "name": "N4 · Muito ruim",
+        "range": "IQAr 121–200",
+        "color": "#F44336",
+        "values": [
+          {
+            "k": "MP2,5",
+            "v": "76–125 µg/m³"
+          },
+          {
+            "k": "MP10",
+            "v": "151–250 µg/m³"
+          },
+          {
+            "k": "O₃",
+            "v": "161–200 µg/m³"
+          },
+          {
+            "k": "CO",
+            "v": "13,1–15 ppm"
+          },
+          {
+            "k": "NO₂",
+            "v": "321–1130 µg/m³"
+          },
+          {
+            "k": "SO₂",
+            "v": "366–800 µg/m³"
+          }
+        ]
+      },
+      {
+        "name": "N5 · Péssima",
+        "range": "IQAr >200",
+        "color": "#7B1FA2",
+        "values": [
+          {
+            "k": "MP2,5",
+            "v": "> 125 µg/m³"
+          },
+          {
+            "k": "MP10",
+            "v": "> 250 µg/m³"
+          },
+          {
+            "k": "O₃",
+            "v": "> 200 µg/m³"
+          },
+          {
+            "k": "CO",
+            "v": "> 15 ppm"
+          },
+          {
+            "k": "NO₂",
+            "v": "> 1130 µg/m³"
+          },
+          {
+            "k": "SO₂",
+            "v": "> 800 µg/m³"
+          }
+        ]
+      }
+    ],
+    "footnote": "IQAr brasileiro: CONAMA 506/2024. Valores das faixas: concentração média de 24 h (MP, SO₂), 8 h (O₃, CO) e 1 h (NO₂).",
+    "background": {
+      "type": "color",
+      "value": "#0a0f0d"
+    }
   },
   {
     "id": "slide-7",
@@ -328,7 +499,8 @@
     "background": {
       "type": "image",
       "url": "../img/slides/ods-earth.jpg"
-    }
+    },
+    "hidden": true
   },
   {
     "id": "slide-14",

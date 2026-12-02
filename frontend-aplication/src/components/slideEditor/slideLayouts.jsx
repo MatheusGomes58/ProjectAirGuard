@@ -523,6 +523,38 @@ const SlideCenterWord = ({ slide }) => (
   </div>
 );
 
+// Escala de qualidade do ar: cards por classe (padrão do slide "stats"), cada um
+// com a cor da classe e a faixa de cada poluente na tabela do CONAMA 506/2024.
+const SlideAqiScale = ({ slide }) => (
+  <div className="sl sl-aqi-scale">
+    <SlideBackground background={slide.background} />
+    <div className="sl-content-container">
+      <Badge icon={slide.icon} />
+      <T as="h2" className="sl-h2" path="title" value={slide.title} />
+      <div className="sl-aqi-grid">
+        {slide.scale?.map((r, i) => (
+          <Box key={i} path={`scale.${i}`} className="sl-aqi-card" style={{ '--aqi-color': r.color }}>
+            <span className="sl-aqi-card-bar" />
+            <T className="sl-aqi-card-name" path={`scale.${i}.name`} value={r.name} placeholder="Classe" />
+            <T className="sl-aqi-card-range" path={`scale.${i}.range`} value={r.range} placeholder="Índice" />
+            <dl className="sl-aqi-card-values">
+              {(r.values || []).map((v, j) => (
+                <div key={j}>
+                  <dt>{v.k}</dt>
+                  <dd><T path={`scale.${i}.values.${j}.v`} value={v.v} placeholder="--" /></dd>
+                </div>
+              ))}
+            </dl>
+            <Rm path="scale" i={i} />
+          </Box>
+        ))}
+      </div>
+      <Add path="scale" blank={{ name: 'Classe', range: '0–0', color: '#00C853', values: [] }} label="Classe" />
+      <T as="p" className="sl-stat-footnote" path="footnote" value={slide.footnote} placeholder="Nota de rodapé" />
+    </div>
+  </div>
+);
+
 const SlideStats = ({ slide }) => (
   <div className="sl sl-stats">
     <SlideBackground background={slide.background} />
@@ -641,6 +673,7 @@ const SlideIframe = ({ slide }) => (
 );
 
 export const LAYOUTS = {
+  'aqi-scale': SlideAqiScale,
   cover: SlideCover, team: SlideTeam, bullets: SlideBullets, objectives: SlideObjectives,
   tools: SlideTools, diagram: SlideDiagram, mockup: SlideMockup, hardware: SlideHardware,
   'hardware-spec': SlideHardware, 'three-cols': SlideThreeCols, 'center-word': SlideCenterWord,

@@ -20,7 +20,7 @@ class H(BaseHTTPRequestHandler):
             # mesma resposta da API real quando o app mudou a config da placa
             code, out = 200, {"status": "ok", "config": {"theme": "light", "energy_saver": True,
                               "language": "en", "interval": 120, "updated_at": "2026-12-01T18:00:00Z"}}
-        elif ok_json and data.get("device_id") == "pico-001" and self.headers.get("X-Device-Key") is not None:
+        elif ok_json and data.get("device_id") == "J3zCshT2v3ZgzS1wPIIG" and self.headers.get("X-Device-Key") is not None:
             code, out = 200, {"status": "ok", "config": None}
         else:
             code, out = 400, {"error": "bad request"}

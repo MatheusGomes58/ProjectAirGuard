@@ -1,0 +1,80 @@
+.sceneAlerts {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+}
+
+.sceneAlert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md, 12px);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  animation: sceneAlertIn 0.25s ease-out;
+}
+
+.sceneAlert--notification {
+  border-left-color: var(--color-warning);
+}
+
+.sceneAlert--notification .sceneAlertIcon {
+  color: var(--color-warning);
+}
+
+.sceneAlert--alert {
+  border-left-color: var(--color-danger);
+  box-shadow: 0 0 0 1px var(--color-danger), 0 10px 30px rgba(0, 0, 0, 0.25);
+  animation: sceneAlertIn 0.25s ease-out, sceneAlertPulse 1.2s ease-in-out infinite;
+}
+
+.sceneAlert--alert .sceneAlertIcon {
+  color: var(--color-danger);
+}
+
+.sceneAlertIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.sceneAlertBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+}
+
+.sceneAlertBody small {
+  opacity: 0.8;
+  font-size: 0.7rem;
+}
+
+.sceneAlertClose {
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+  display: flex;
+}
+
+@keyframes sceneAlertIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes sceneAlertPulse {
+  0%, 100% { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); }
+  50% { box-shadow: 0 0 0 6px rgba(255, 82, 82, 0.35); }
+}

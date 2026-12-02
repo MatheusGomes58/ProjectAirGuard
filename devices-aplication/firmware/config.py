@@ -29,7 +29,9 @@ AP_SSID     = "EcoBreath-AP"
 FW_VERSION = "2.1.0"
 API_HOST   = "us-central1-projectairguard.cloudfunctions.net"
 API_PATH   = "/ingest"
-DEVICE_ID  = "pico-001"   # mesmo "código" cadastrado no app (doc devices/pico-001)
+# ID do documento Firestore do protótipo. O código digitado pelo usuário para
+# parear continua sendo o campo `code` (atualmente 1306), não este ID interno.
+DEVICE_ID  = "J3zCshT2v3ZgzS1wPIIG"
 # Chave do dispositivo: fica em secrets.py (fora do git). Sem o arquivo, o envio
 # é recusado pela API com HTTP 401 e o display mostra "FALHA" na tela de conexão.
 try:

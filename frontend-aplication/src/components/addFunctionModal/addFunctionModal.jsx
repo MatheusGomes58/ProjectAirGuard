@@ -3,14 +3,17 @@ import { db } from '../firebase/firebase.jsx';
 import { Modal, Box, Button, TextField, MenuItem, Select, FormControl, InputLabel, Switch, FormControlLabel } from '@mui/material';
 import './addFunctionModal.css';
 import { t } from '../../utils/i18n';
+import { ACTION, OPERATORS, AQI_LEVELS, isRuleAction } from '../../utils/sceneRules';
 
 const AddFunctionModal = ({ open, handleClose, functionData }) => {
     const [devices, setDevices] = useState([]);
     const [name, setName] = useState(functionData?.name || '');
     const [device, setDevice] = useState(functionData?.deviceId || '');
     const [action, setAction] = useState(functionData?.action || '');
+    const [operator, setOperator] = useState(functionData?.operator || OPERATORS.GTE);
+    const [threshold, setThreshold] = useState(functionData?.threshold || 3);
     const [webhookUrl, setWebhookUrl] = useState(functionData?.webhookUrl || '');
-    const [notificationEmail, setNotificationEmail] = useState(functionData?.notificationEmail || '');
+    const [message, setMessage] = useState(functionData?.message || '');
     const [isEnabled, setIsEnabled] = useState(functionData?.state || false);
 
     useEffect(() => {
@@ -46,8 +49,10 @@ const AddFunctionModal = ({ open, handleClose, functionData }) => {
             name,
             device,
             action,
-            webhookUrl: action === 'Webhook' ? webhookUrl : '',
-            notificationEmail: action === 'Notificação' ? notificationEmail : '',
+            webhookUrl: action === ACTION.WEBHOOK ? webhookUrl : '',
+            message: action === ACTION.WEBHOOK ? '' : message.trim(),
+            operator: isRuleAction(action) ? operator : '',
+            threshold: isRuleAction(action) ? Number(threshold) : null,
             state: isEnabled
         };
 
@@ -102,12 +107,31 @@ const AddFunctionModal = ({ open, handleClose, functionData }) => {
                         value={action}
                         onChange={(e) => setAction(e.target.value)}
                     >
-                        <MenuItem value="Webhook">{t('actionWebhook')}</MenuItem>
-                        <MenuItem value="Notificação">{t('actionNotification')}</MenuItem>
-                        <MenuItem value="Alerta">{t('actionAlert')}</MenuItem>
+                        <MenuItem value={ACTION.WEBHOOK}>{t('actionWebhook')}</MenuItem>
+                        <MenuItem value={ACTION.NOTIFICATION}>{t('actionNotification')}</MenuItem>
+                        <MenuItem value={ACTION.ALERT}>{t('actionAlert')}</MenuItem>
                     </Select>
                 </FormControl>
-                {action === 'Webhook' && (
+                {isRuleAction(action) && (
+                    <Box className="conditionRow">
+                        <FormControl margin="normal" fullWidth className="conditionOperator">
+                            <InputLabel>{t('labelCondition')}</InputLabel>
+                            <Select value={operator} onChange={(e) => setOperator(e.target.value)}>
+                                <MenuItem value={OPERATORS.GTE}>{t('conditionGte')}</MenuItem>
+                                <MenuItem value={OPERATORS.LTE}>{t('conditionLte')}</MenuItem>
+                            </Select>
+                        </FormControl>
+                        <FormControl margin="normal" className="conditionThreshold">
+                            <InputLabel>{t('labelAqiLevel')}</InputLabel>
+                            <Select value={threshold} onChange={(e) => setThreshold(e.target.value)}>
+                                {AQI_LEVELS.map(lvl => (
+                                    <MenuItem key={lvl} value={lvl}>{lvl}</MenuItem>
+                                ))}
+                            </Select>
+                        </FormControl>
+                    </Box>
+                )}
+                {action === ACTION.WEBHOOK && (
                     <TextField
                         label={t('labelWebhookUrl')}
                         value={webhookUrl}
@@ -116,11 +140,11 @@ const AddFunctionModal = ({ open, handleClose, functionData }) => {
                         margin="normal"
                     />
                 )}
-                {action === 'Notificação' && (
+                {isRuleAction(action) && action !== ACTION.WEBHOOK && (
                     <TextField
-                        label={t('labelNotificationEmail')}
-                        value={notificationEmail}
-                        onChange={(e) => setNotificationEmail(e.target.value)}
+                        label={t('labelMessage')}
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
                         fullWidth
                         margin="normal"
                     />

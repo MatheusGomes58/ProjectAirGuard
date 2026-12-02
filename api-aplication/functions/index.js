@@ -29,7 +29,9 @@
  *   GET  /readDevice  ?device_id=pico-001&limit=50   leitura pública
  *        (nome novo: a "deviceData" 1ª geração antiga continua no projeto)
  *   POST /deviceConfig usuário logado (Authorization: Bearer <ID token do Firebase>)
- *                      body {device_id, theme?, language?, energy_saver?, display_enabled?, interval?}
+ *                      body {device_id, theme?, language?, energy_saver?, display_enabled?,
+ *                            eco_brightness?, eco_refresh_s?, eco_sleep_s?, eco_sensor_s?,
+ *                            eco_ap_only?, eco_simple?, interval?}
  *   POST /deviceCommand usuário logado. body {device_id, type: "wifi_disconnect"}
  *   GET  /publicDevices  ?lat=&lng=&radius_km=25   mapa público (só leitura, sem login)
  */
@@ -40,13 +42,60 @@ const admin = require("firebase-admin");
 const { FieldValue } = require("firebase-admin/firestore");
 const { validateReading, validateConfig, validatePrefs, validateNetwork, validateCommand, validateLocation } = require("./validate");
 
-admin.initializeApp();
+admin.initializeApp({
+  databaseURL: "https://projectairguard-default-rtdb.firebaseio.com",
+});
 const db = admin.firestore();
+const rtdb = admin.database();   // último estado em tempo real (Realtime Database)
 const DEVICE_KEY = defineSecret("DEVICE_KEY");
 
 const OPTS = { region: "us-central1", cors: true, maxInstances: 5, memory: "256MiB" };
 const READING_FIELDS = ["temperature", "humidity", "aqi", "tvoc", "eco2", "battery_volt", "battery_pct", "fw"];
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const RECENT_MAX = 30;
+
+/** Comando sem a senha de Wi-Fi (nunca devolvido ao usuário). */
+function safeCommand(c) {
+  if (!c) return null;
+  const { password: _p, ...rest } = c;
+  return rest;
+}   // pontos guardados para as miniaturas do mapa
+
+function clientIp(req) {
+  const forwarded = String(req.get("x-forwarded-for") || "").split(",")[0].trim();
+  const raw = forwarded || req.ip || req.socket?.remoteAddress || "";
+  return raw.replace(/^::ffff:/, "").replace(/^\[|\]$/g, "");
+}
+
+/**
+ * Localização aproximada pela internet (IP público). Não substitui GPS/app:
+ * só é usada quando o dispositivo ainda não tem location. O serviço não exige
+ * chave; falhas/limites não impedem o ingest nem a gravação dos sensores.
+ */
+async function approximateLocation(req) {
+  const ip = clientIp(req);
+  if (!ip || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)/.test(ip)) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2500);
+  try {
+    const r = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { signal: ctrl.signal });
+    if (!r.ok) return null;
+    const x = await r.json();
+    if (!x.success || !Number.isFinite(x.latitude) || !Number.isFinite(x.longitude)) return null;
+    return {
+      lat: Math.round(x.latitude * 1e6) / 1e6,
+      lng: Math.round(x.longitude * 1e6) / 1e6,
+      accuracy: 25000,
+      source: "ip",
+      label: [x.city, x.region, x.country].filter(Boolean).join(", ").slice(0, 80),
+    };
+  } catch (e) {
+    logger.warn("geoip indisponível", { message: e.message });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function sameKey(a, b) {
   const crypto = require("node:crypto");
@@ -73,6 +122,12 @@ exports.ingest = onRequest({ ...OPTS, secrets: [DEVICE_KEY] }, async (req, res) 
   const ts = FieldValue.serverTimestamp();
   const latest = { last_seen: now.toISOString(), timestamp: ts };
   for (const k of READING_FIELDS) latest[k] = reading[k];
+  // Últimos pontos para as miniaturas de gráfico no mapa (sem nova leitura do banco).
+  const prevRecent = Array.isArray(snap.get("recent")) ? snap.get("recent") : [];
+  latest.recent = [...prevRecent, {
+    t: reading.temperature, h: reading.humidity, a: reading.aqi,
+    v: reading.tvoc, c: reading.eco2, at: now.toISOString(),
+  }].slice(-RECENT_MAX);
 
   // Preferências que a placa informa (protótipo → app). Só registra; quem manda
   // na placa é device_config (app → protótipo), devolvido na resposta.
@@ -80,35 +135,87 @@ exports.ingest = onRequest({ ...OPTS, secrets: [DEVICE_KEY] }, async (req, res) 
   if (prefs) latest.device_prefs = { ...prefs, reported_at: now.toISOString() };
   const net = validateNetwork(req.body.network);
   if (net) latest.device_network = { ...net, reported_at: now.toISOString() };
+  // Lista de redes varridas pela placa (a pedido do app): guarda para o app ler.
+  if (Array.isArray(req.body.wifi_list)) {
+    latest.wifi_list = req.body.wifi_list
+      .filter((n) => n && typeof n.ssid === "string")
+      .slice(0, 12)
+      .map((n) => ({ ssid: n.ssid.slice(0, 32), rssi: Number.isFinite(n.rssi) ? n.rssi : null, secure: !!n.secure }));
+    latest.wifi_list_at = now.toISOString();
+  }
+  // O estado realtime é independente da escrita pesada do histórico e da
+  // localização por IP. Grave-o primeiro para o PWA receber a leitura logo.
+  let realtimeOk = true;
+  try {
+    await rtdb.ref(`devices/${deviceId}/live`).set({
+      t: reading.temperature,
+      h: reading.humidity,
+      aqi: reading.aqi,
+      tvoc: reading.tvoc,
+      eco2: reading.eco2,
+      bat: reading.battery_pct,
+      mode: net ? net.mode : null,
+      ip: net ? net.ip || null : null,
+      ssid: net ? net.ssid || null : null,
+      at: now.toISOString(),
+    });
+  } catch (e) {
+    realtimeOk = false;
+    logger.error("ingest: realtime database", { deviceId, message: e.message });
+  }
+
   // Localização e visibilidade informadas pela placa (definidas no painel local).
   // Se o app mudou depois (device_config.updated_at mais novo), vale o app.
   const cfgSaved = snap.get("device_config") || {};
-  const loc = validateLocation(req.body.location);
-  if (loc && cfgSaved.location === undefined) {
-    Object.assign(latest, { location: { ...loc, updated_at: now.toISOString() }, latitude: loc.lat, longitude: loc.lng });
+  const explicit = cfgSaved.location && cfgSaved.location.source === "gps";
+  const requestedLoc = validateLocation(req.body.location);
+  const savedLoc = snap.get("location");
+  // Não consulta o serviço de IP em toda leitura. Depois da primeira posição,
+  // a localização salva é reutilizada até o usuário informar outra.
+  let loc = explicit ? null : (requestedLoc || savedLoc);
+  if (!loc && !explicit) loc = await approximateLocation(req);
+  if (loc && (requestedLoc || !savedLoc)) {
+    Object.assign(latest, {
+      location: { ...loc, updated_at: now.toISOString() },
+      latitude: loc.lat,
+      longitude: loc.lng,
+    });
   }
-  if (typeof req.body.public === "boolean" && cfgSaved.public === undefined) latest.public = req.body.public;
+  // Publica por padrão; se o dono tirou do mapa pelo app, isso fica registrado.
+  latest.public = cfgSaved.public === undefined ? true : cfgSaved.public === true;
 
   // Comando pendente: a placa informa em cmd_seen o último id executado.
   let command = snap.get("device_command") || null;
   if (command && !command.done_at && req.body.cmd_seen === command.id) {
-    command = { ...command, done_at: now.toISOString() };
+    const { password: _drop, ...rest } = command;
+    command = { ...rest, done_at: now.toISOString() };
     latest.device_command = command;
   }
 
   try {
     const batch = db.batch();
     batch.set(ref, latest, { merge: true });
-    publicCopy(batch, deviceId, { ...snap.data(), ...latest, last_seen: now.toISOString() });
-    batch.set(ref.collection("readings").doc(), { ...reading, timestamp: ts, created_at: now.toISOString() });
+    // cópia do mapa: só quando algo visível mudou ou a cada 60 s (economiza escrita)
+    const pubNovo = { ...snap.data(), ...latest, last_seen: now.toISOString() };
+    if (publicChanged(snap.data() || {}, pubNovo) || req.body.hist === true) {
+      publicCopy(batch, deviceId, pubNovo);
+    }
+    // histórico: só se o envio for de histórico (a placa manda 'hist': true a cada 60 s)
+    if (req.body.hist === true) {
+      batch.set(ref.collection("readings").doc(), { ...reading, timestamp: ts, created_at: now.toISOString() });
+    }
     await batch.commit();
   } catch (e) {
     logger.error("ingest: falha ao gravar", { deviceId, message: e.message });
-    return res.status(500).json({ error: "storage error" });
+    return res.status(500).json({ error: "storage error", realtime: realtimeOk });
   }
+
   const config = snap.get("device_config") || null;
-  const pending = command && !command.done_at ? { id: command.id, type: command.type } : null;
-  return res.status(200).json({ status: "ok", device_id: deviceId, received_at: now.toISOString(), config, command: pending });
+  const pending = command && !command.done_at
+    ? { id: command.id, type: command.type, ssid: command.ssid, password: command.password }
+    : null;
+  return res.status(200).json({ status: "ok", device_id: deviceId, received_at: now.toISOString(),
+    realtime: realtimeOk, config, command: pending });
 });
 
 exports.readDevice = onRequest(OPTS, async (req, res) => {
@@ -138,7 +245,7 @@ exports.readDevice = onRequest(OPTS, async (req, res) => {
     config: d.device_config || null,
     device_prefs: d.device_prefs || null,
     network: d.device_network || null,
-    command: d.device_command || null,
+    command: safeCommand(d.device_command),
     readings,
     count: readings.length,
   });
@@ -154,9 +261,19 @@ function publicCopy(batch, deviceId, d) {
   const loc = d.location || (Number.isFinite(d.latitude) && Number.isFinite(d.longitude) && !(d.latitude === 0 && d.longitude === 0)
     ? { lat: d.latitude, lng: d.longitude } : null);
   if (!d.public || !loc) { batch.delete(ref); return; }
-  const out = { name: String(d.name || "EcoBreath").slice(0, 40), lat: loc.lat, lng: loc.lng, last_seen: d.last_seen || null };
+  const out = { name: String(d.name || "EcoBreath").slice(0, 40), lat: loc.lat, lng: loc.lng,
+    accuracy: loc.accuracy ?? null, location_source: loc.source || null, location_label: loc.label || null,
+    last_seen: d.last_seen || null };
   for (const k of ["temperature", "humidity", "aqi", "tvoc", "eco2"]) out[k] = d[k] ?? null;
+  out.recent = Array.isArray(d.recent) ? d.recent.slice(-RECENT_MAX) : [];
+  out.space = d.space === "indoor" ? "indoor" : "outdoor";   // raio no mapa: 10 m ou 50 m
   batch.set(ref, out);
+}
+
+/** Mudou algum campo que aparece no mapa (valores, posição, visibilidade)? */
+function publicChanged(a, b) {
+  const keys = ["temperature", "humidity", "aqi", "tvoc", "eco2", "public", "space", "location", "latitude", "longitude"];
+  return keys.some((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null));
 }
 
 /** Distância em km entre dois pontos (haversine). */
@@ -212,13 +329,15 @@ exports.deviceCommand = onRequest(OPTS, async (req, res) => {
   if (req.method !== "POST") return res.status(405).json({ error: "use POST" });
   const own = await ownedDevice(req, res);
   if (!own) return undefined;
-  const { ok, error, type } = validateCommand(req.body);
-  if (!ok) return res.status(400).json({ error });
+  const v = validateCommand(req.body);
+  if (!v.ok) return res.status(400).json({ error: v.error });
   const now = new Date().toISOString();
-  const command = { id: `c${Date.now().toString(36)}`, type, created_at: now, done_at: null };
+  const command = { id: `c${Date.now().toString(36)}`, type: v.type, created_at: now, done_at: null };
+  // A senha de wifi_connect só fica no documento até a placa confirmar (cmd_seen).
+  if (v.type === "wifi_connect") { command.ssid = v.ssid; command.password = v.password; }
   await own.ref.set({ device_command: command }, { merge: true });
   return res.status(200).json({
-    status: "ok", device_id: own.deviceId, command,
+    status: "ok", device_id: own.deviceId, command: safeCommand(command),
     message: "O protótipo executa no próximo envio para a nuvem.",
   });
 });
@@ -237,7 +356,8 @@ exports.deviceConfig = onRequest(OPTS, async (req, res) => {
     patch.latitude = config.location.lat;
     patch.longitude = config.location.lng;
   }
-  if (config.public !== undefined) patch.public = config.public;
+  patch.public = merged.public === undefined ? true : merged.public === true;
+  patch.space = merged.space === "indoor" ? "indoor" : "outdoor";
   const batch = db.batch();
   batch.set(own.ref, patch, { merge: true });
   publicCopy(batch, own.deviceId, { ...own.snap.data(), ...patch });

@@ -41,6 +41,74 @@
     }
   },
   {
+    "id": "slide-aqi-scale",
+    "layout": "aqi-scale",
+    "title": "Escalas de calidad del aire (AQI)",
+    "icon": "fa-gauge-high",
+    "scale": [
+      {
+        "name": "IQAr brasileño: Buena",
+        "range": "",
+        "color": "#00C853"
+      },
+      {
+        "name": "IQAr brasileño: Moderada",
+        "range": "",
+        "color": "#FFEB3B"
+      },
+      {
+        "name": "IQAr brasileño: Mala",
+        "range": "",
+        "color": "#FF9800"
+      },
+      {
+        "name": "IQAr brasileño: Muy mala",
+        "range": "",
+        "color": "#F44336"
+      },
+      {
+        "name": "IQAr brasileño: Pésima",
+        "range": "",
+        "color": "#7B1FA2"
+      },
+      {
+        "name": "Índice europeo: Buena",
+        "range": "0–20",
+        "color": "#00C853"
+      },
+      {
+        "name": "Índice europeo: Razonable",
+        "range": "20–40",
+        "color": "#8BC34A"
+      },
+      {
+        "name": "Índice europeo: Moderada",
+        "range": "40–60",
+        "color": "#FFEB3B"
+      },
+      {
+        "name": "Índice europeo: Mala",
+        "range": "60–80",
+        "color": "#FF9800"
+      },
+      {
+        "name": "Índice europeo: Muy mala",
+        "range": "80–100",
+        "color": "#F44336"
+      },
+      {
+        "name": "Índice europeo: Extremadamente mala",
+        "range": ">100",
+        "color": "#7B1FA2"
+      }
+    ],
+    "footnote": "Valores: índice europeo (EEA, API Open-Meteo). IQAr brasileño: CONAMA 491/2018 y 506/2024, límites por contaminante.",
+    "background": {
+      "type": "color",
+      "value": "#0a0f0d"
+    }
+  },
+  {
     "id": "slide-4",
     "layout": "bullets",
     "title": "El Problema",
@@ -57,7 +125,8 @@
       "url": "",
       "loop": true,
       "muted": true
-    }
+    },
+    "hidden": true
   },
   {
     "id": "slide-5",
@@ -72,7 +141,8 @@
     "background": {
       "type": "image",
       "url": "../img/slides/objectives-bg.jpg"
-    }
+    },
+    "hidden": true
   },
   {
     "id": "slide-6",
@@ -96,7 +166,8 @@
       "fa-code",
       "fa-atom",
       "fa-database"
-    ]
+    ],
+    "hidden": true
   },
   {
     "id": "slide-7",
@@ -328,7 +399,8 @@
     "background": {
       "type": "image",
       "url": "../img/slides/ods-earth.jpg"
-    }
+    },
+    "hidden": true
   },
   {
     "id": "slide-14",

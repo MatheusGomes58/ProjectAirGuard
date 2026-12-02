@@ -5,7 +5,7 @@
 .umap {
     position: relative;
     width: 100%;
-    height: calc(100dvh - var(--nav-height, 64px) - var(--safe-bottom, 0px));
+    height: 100dvh;                 /* o mapa passa por trás da barra de navegação (vidro) */
     overflow: hidden;
     background: var(--color-bg);
 }
@@ -31,9 +31,11 @@ html[data-theme="dark"] .umap .leaflet-tile-pane {
     right: 12px;
     z-index: 500;
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    gap: 10px;
     pointer-events: none;
+    max-width: 560px;
+    margin: 0 auto;
 }
 .umap-top > * { pointer-events: auto; }
 
@@ -67,25 +69,6 @@ html[data-theme="dark"] .umap .leaflet-tile-pane {
 }
 .umap-chip.on { background: #00C853; color: #04130d; border-color: #00C853; }
 
-/* Botão "minha localização" */
-.umap-locate {
-    position: absolute;
-    right: 14px;
-    bottom: 22px;
-    z-index: 500;
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-    color: var(--color-text);
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    transition: bottom 0.25s;
-}
-.umap.has-sheet .umap-locate { bottom: 230px; }
 
 /* Marcador: bolinha com o AQI (cor = qualidade) */
 .umap-pin {
@@ -115,22 +98,8 @@ html[data-theme="dark"] .umap .leaflet-tile-pane {
     box-shadow: 0 0 0 8px rgba(41, 121, 255, 0.2);
 }
 
-/* Cartão inferior (bottom sheet) */
-.umap-sheet {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 600;
-    background: var(--color-surface);
-    border-radius: 22px 22px 0 0;
-    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.3);
-    padding: 10px 18px 18px;
-    animation: umapUp 0.22s ease-out;
-}
 @keyframes umapUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-.umap-grab { width: 40px; height: 4px; border-radius: 4px; background: var(--color-border); margin: 0 auto 12px; }
 .umap-sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .umap-aqi {
     width: 56px;
@@ -149,26 +118,67 @@ html[data-theme="dark"] .umap .leaflet-tile-pane {
 
 .umap-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .umap-metric { background: var(--color-bg); border-radius: 14px; padding: 10px 6px; text-align: center; }
-.umap-metric b { display: block; font-size: 1rem; font-weight: 700; color: var(--color-text); font-variant-numeric: tabular-nums; }
-.umap-metric span { font-size: 0.65rem; color: var(--color-text-muted); }
+.umap-metric b { display: block; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.umap-metric span { display: block; font-size: 0.6rem; color: var(--color-text-muted); margin-bottom: 4px; }
+.umap-spark { display: block; width: 100%; height: 28px; }
+.umap-aqi { flex-direction: column; line-height: 1; }
+.umap-aqi span { font: 800 22px/1 Inter, system-ui, sans-serif; }
+.umap-aqi small { font-size: 0.55rem; font-weight: 700; letter-spacing: 0.05em; margin-top: 2px; }
 .umap-foot { margin-top: 12px; font-size: 0.7rem; color: var(--color-text-muted); text-align: center; }
 
-.umap-empty {
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 22px;
-    z-index: 500;
+
+
+/* Tudo no topo: linha de botões + cartão do protótipo / aviso logo abaixo */
+.umap-row { display: flex; align-items: center; gap: 8px; }
+.umap-round {
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid var(--color-border);
     background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.umap-search { min-width: 0; }
+.umap-search span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.umap-sheet {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    padding: 14px 16px 12px;
+    animation: umapDown 0.2s ease-out;
+}
+@keyframes umapDown { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.umap-empty {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: 16px;
-    padding: 14px 16px;
-    font-size: 0.82rem;
+    padding: 12px 14px;
+    font-size: 0.8rem;
     color: var(--color-text-muted);
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
-    margin-right: 60px;
 }
 
-@media (min-width: 900px) {
-    .umap-sheet { left: auto; right: 16px; bottom: 16px; width: 380px; border-radius: 22px; }
-    .umap.has-sheet .umap-locate { bottom: 22px; right: 410px; }
-}
+.umap .leaflet-control-attribution { margin-bottom: calc(var(--nav-height, 72px) + var(--safe-bottom, 0px) + 6px); }
+
+.umap-out{margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border)}
+.umap-out-title{font-size:.68rem;font-weight:700;color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+
+
+
+/* Legenda da API: compacta e recolhível, acima do menu inferior */
+.umap-legend{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-height,72px) + var(--safe-bottom,0px) + 14px);z-index:450;width:max-content;max-width:calc(100% - 24px);background:var(--color-surface);border:1px solid var(--color-border);border-radius:14px;padding:6px 9px;box-shadow:0 6px 24px rgba(0,0,0,.25);pointer-events:auto;color:var(--color-text)}
+.umap-legend-toggle{display:flex;align-items:center;gap:6px;width:100%;border:0;background:transparent;color:var(--color-text);font:700 .68rem/1 Inter,system-ui,sans-serif;padding:2px;cursor:pointer}
+.umap-legend-toggle span{flex:1;text-align:left}
+.umap-legend-items{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px;padding-top:6px;border-top:1px solid var(--color-border)}
+.umap-legend-row{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:.61rem}
+.umap-legend-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.umap-legend-lbl{color:var(--color-text-muted)}
+@media (max-width:600px){.umap-legend-items{display:grid;grid-template-columns:repeat(2,auto);gap:5px 10px;justify-content:start}.umap-legend{max-width:calc(100% - 20px)}}

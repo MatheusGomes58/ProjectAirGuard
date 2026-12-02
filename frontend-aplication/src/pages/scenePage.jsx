@@ -4,7 +4,7 @@ import { db } from '../components/firebase/firebase.jsx';
 import Switch from '../components/switch/switch';
 import '../css/scenePage.css';
 import AddFunctionModal from '../components/addFunctionModal/addFunctionModal';
-import { FiZap } from 'react-icons/fi';
+import { FiZap, FiLink, FiBell, FiAlertTriangle, FiCpu } from 'react-icons/fi';
 import { t } from '../utils/i18n';
 
 function ScenePage() {
@@ -75,10 +75,10 @@ function ScenePage() {
     const handleCloseModal = () => { setIsModalOpen(false); setSelectedFunction(null); };
 
     const actionIcon = (action) => {
-        if (action === 'Webhook') return '🔗';
-        if (action === 'Notificação') return '🔔';
-        if (action === 'Alerta') return '🚨';
-        return '⚡';
+        if (action === 'Webhook') return <FiLink size={16} />;
+        if (action === 'Notificação') return <FiBell size={16} />;
+        if (action === 'Alerta') return <FiAlertTriangle size={16} />;
+        return <FiZap size={16} />;
     };
 
     return (
@@ -109,7 +109,7 @@ function ScenePage() {
                             </div>
                             <div className="functionName">{func.name}</div>
                             <div className='functionMeta'>
-                                <span className="functionMetaTag">⚙️ {func.device}</span>
+                                <span className="functionMetaTag"><FiCpu size={14} /> {func.device}</span>
                                 <span className="functionMetaTag">{actionIcon(func.action)} {func.action}</span>
                             </div>
                         </div>

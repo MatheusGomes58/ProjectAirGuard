@@ -1,0 +1,14 @@
+{
+  "rules": {
+    "devices": {
+      "$deviceId": {
+        ".read": false,
+        ".write": false,
+        "live": {
+          ".read": true,
+          ".write": false
+        }
+      }
+    }
+  }
+}

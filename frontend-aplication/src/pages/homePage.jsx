@@ -75,7 +75,7 @@ function HomePage() {
         <div className="homePage">
             <div className="homeHeader">
                 <div className="homeHeaderText">
-                    <p className="homeGreeting">{t('homeGreeting')}, {user.name?.split(' ')[0] || 'Usuário'} 👋</p>
+                    <p className="homeGreeting">{t('homeGreeting')}, {user.name?.split(' ')[0] || 'Usuário'}</p>
                     <h2 className="homeTitle">{t('homeTitle')}</h2>
                 </div>
                 <div className="homeStats">
@@ -92,7 +92,7 @@ function HomePage() {
                         </div>
                     )}
                     {devices.map(device => (
-                        <div key={device.id} className="deviceCard" onClick={() => navigate(`/device/${device.code}`)}>
+                        <div key={device.id} className="deviceCard" onClick={() => navigate(`/device/${device.id}`)}>
                             <div className={`deviceStatus ${device.state ? 'on' : 'off'}`}></div>
                             <div className="deviceCardTop">
                                 <div className="deviceIconWrapper">

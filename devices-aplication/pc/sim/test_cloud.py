@@ -30,12 +30,16 @@ ss.set_sensor_data(24.6, 52.3, 4, 900, 1500)
 ss.set_battery_data(3.85, 70)
 p = json.loads(cs.build_payload())
 check("payload tem todos os campos", sorted(p) == sorted(
-    ["device_id", "temperature", "humidity", "aqi", "tvoc", "eco2", "battery_volt", "battery_pct", "fw", "prefs"]))
+    ["device_id", "temperature", "humidity", "aqi", "tvoc", "eco2", "battery_volt", "battery_pct", "fw",
+     "prefs", "network", "location", "public", "cmd_seen", "hist", "wifi_list"]))
+check("payload hist padrão é falso", p["hist"] is False)
+check("payload leva a lista Wi-Fi", isinstance(p["wifi_list"], list))
 check("payload leva as preferências da placa", p["prefs"]["theme"] in ("dark", "light"))
 
 async def main():
     cs.API_PATH = "/ok"
-    check("200 -> sucesso", await cs.send_once())
+    check("200 -> sucesso", await cs.send_once(False))
+    check("200 consecutivo -> sucesso", await cs.send_once(False))
     check("status ok", ss.get_cloud_status()["state"] == "ok")
     cs.API_PATH = "/unauthorized"
     check("401 -> falha", not await cs.send_once())

@@ -45,6 +45,12 @@ function validatePrefs(p) {
   if (LANGS.includes(p.language)) out.language = p.language;
   if (typeof p.energy_saver === "boolean") out.energy_saver = p.energy_saver;
   if (typeof p.display_enabled === "boolean") out.display_enabled = p.display_enabled;
+  for (const k of ["eco_brightness", "eco_refresh_s", "eco_sleep_s", "eco_sensor_s"]) {
+    if (Number.isInteger(p[k])) out[k] = p[k];
+  }
+  for (const k of ["eco_ap_only", "eco_simple"]) {
+    if (typeof p[k] === "boolean") out[k] = p[k];
+  }
   return Object.keys(out).length ? out : null;
 }
 
@@ -66,6 +72,34 @@ function validateConfig(body) {
       c[k] = body[k];
     }
   }
+  // Economia de energia: brilho, atualização e tempo para apagar (valores fixos).
+  if (body.eco_brightness !== undefined) {
+    if (![10, 30, 60].includes(body.eco_brightness)) return { ok: false, error: "eco_brightness: 10, 30 ou 60" };
+    c.eco_brightness = body.eco_brightness;
+  }
+  if (body.eco_refresh_s !== undefined) {
+    if (![5, 15, 30].includes(body.eco_refresh_s)) return { ok: false, error: "eco_refresh_s: 5, 15 ou 30" };
+    c.eco_refresh_s = body.eco_refresh_s;
+  }
+  if (body.eco_sleep_s !== undefined) {
+    if (![15, 30, 60].includes(body.eco_sleep_s)) return { ok: false, error: "eco_sleep_s: 15, 30 ou 60" };
+    c.eco_sleep_s = body.eco_sleep_s;
+  }
+  if (body.eco_sensor_s !== undefined) {
+    if (![2, 10, 30].includes(body.eco_sensor_s)) return { ok: false, error: "eco_sensor_s: 2, 10 ou 30" };
+    c.eco_sensor_s = body.eco_sensor_s;
+  }
+  for (const k of ["eco_ap_only", "eco_simple"]) {
+    if (body[k] !== undefined) {
+      if (typeof body[k] !== "boolean") return { ok: false, error: `${k}: true ou false` };
+      c[k] = body[k];
+    }
+  }
+  // Ambiente: "indoor" (espaço fechado, raio de 10 m no mapa) ou "outdoor" (aberto, 50 m).
+  if (body.space !== undefined) {
+    if (!["indoor", "outdoor"].includes(body.space)) return { ok: false, error: "space: indoor ou outdoor" };
+    c.space = body.space;
+  }
   if (body.public !== undefined) {
     if (typeof body.public !== "boolean") return { ok: false, error: "public: true ou false" };
     c.public = body.public;
@@ -76,8 +110,8 @@ function validateConfig(body) {
     c.location = loc;
   }
   if (body.interval !== undefined) {
-    if (!Number.isInteger(body.interval) || body.interval < 30 || body.interval > 600) {
-      return { ok: false, error: "interval: inteiro de 30 a 600 s" };
+    if (!Number.isInteger(body.interval) || body.interval < 10 || body.interval > 600) {
+      return { ok: false, error: "interval: inteiro de 10 a 600 s" };
     }
     c.interval = body.interval;
   }
@@ -106,16 +140,25 @@ function validateLocation(l) {
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180 || (lat === 0 && lng === 0)) return null;
   const out = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
   if (Number.isFinite(l.accuracy) && l.accuracy >= 0 && l.accuracy < 100000) out.accuracy = Math.round(l.accuracy);
-  out.source = ["painel", "app", "gps"].includes(l.source) ? l.source : "app";
+  out.source = ["painel", "app", "gps", "ip"].includes(l.source) ? l.source : "app";
   return out;
 }
 
-const COMMANDS = ["wifi_disconnect"];
+const COMMANDS = ["wifi_disconnect", "wifi_connect", "wifi_scan", "alert"];
 
-/** POST /deviceCommand — comando único para a placa. */
+/** POST /deviceCommand — comando único para a placa. wifi_connect leva ssid e password. */
 function validateCommand(body) {
   if (!body || typeof body !== "object") return { ok: false, error: "JSON inválido" };
   if (!COMMANDS.includes(body.type)) return { ok: false, error: `type: ${COMMANDS.join(", ")}` };
+  if (body.type === "wifi_connect") {
+    if (typeof body.ssid !== "string" || body.ssid.length < 1 || body.ssid.length > 32) {
+      return { ok: false, error: "ssid: 1 a 32 caracteres" };
+    }
+    if (typeof body.password !== "string" || body.password.length > 63) {
+      return { ok: false, error: "password: até 63 caracteres" };
+    }
+    return { ok: true, type: body.type, ssid: body.ssid, password: body.password };
+  }
   return { ok: true, type: body.type };
 }
 

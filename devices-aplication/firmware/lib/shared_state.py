@@ -5,6 +5,7 @@
 import _thread
 import ujson
 import os
+import time
 from config import CONFIG_DIR
 
 _lock = _thread.allocate_lock()
@@ -36,6 +37,13 @@ _theme = "dark"       # "dark" | "light"
 _language = "pt"       # "pt" | "en" | "es"
 _energy_saver = False
 _display_enabled = True
+# Configs próprias do modo economia (não misturadas com a nuvem)
+_eco_brightness = 30     # % de brilho da tela em economia: 10 | 30 | 60
+_eco_refresh_s = 5       # atualização da tela em economia: 5 | 15 | 30 s
+_eco_sleep_s = 15        # apaga a tela após N s sem toque: 15 | 30 | 60 s
+_eco_sensor_s = 2        # ciclo de leitura do sensor em economia: 2 | 10 | 30 s
+_eco_ap_only = False     # em economia: desliga o Wi-Fi e fica só no AP
+_eco_simple = False      # em economia: interface com menos informações
 
 # Status do envio para a nuvem (lido pelo display e pelo dashboard local)
 _cloud_state   = "idle"   # "idle" | "ok" | "error"
@@ -87,7 +95,6 @@ def get_ap_active():
 _ap_off_at = None     # ticks_ms em que o AP deve ser desligado (após conectar)
 
 def schedule_ap_off(delay_ms):
-    import time
     global _ap_off_at
     with _lock: _ap_off_at = time.ticks_add(time.ticks_ms(), delay_ms)
 
@@ -96,7 +103,6 @@ def ap_off_pending():
 
 def ap_off_due():
     """True (uma vez) quando chegou a hora agendada de desligar o AP."""
-    import time
     global _ap_off_at
     with _lock:
         if _ap_off_at is None or time.ticks_diff(time.ticks_ms(), _ap_off_at) < 0:
@@ -108,6 +114,56 @@ def request_disconnect():
     """Pedido de desconectar do Wi-Fi (app/API). Atendido pelo Core 1."""
     global _disconnect_req
     with _lock: _disconnect_req = True
+
+_wifi_change = None       # (ssid, senha) pedido pelo app; some após uso
+_wifi_scan_req = False    # pedido de varredura vindo do app
+_wifi_list = []           # última lista de redes (enviada ao app)
+
+
+def request_wifi_scan():
+    global _wifi_scan_req
+    with _lock: _wifi_scan_req = True
+
+
+def take_wifi_scan_request():
+    global _wifi_scan_req
+    with _lock:
+        v = _wifi_scan_req
+        _wifi_scan_req = False
+        return v
+
+
+def set_wifi_list(nets):
+    global _wifi_list
+    with _lock: _wifi_list = list(nets)[:12]
+
+
+def get_wifi_list():
+    with _lock: return list(_wifi_list)
+
+
+def request_wifi_change(ssid, password):
+    global _wifi_change
+    with _lock: _wifi_change = (ssid, password)
+
+
+def take_wifi_change():
+    global _wifi_change
+    with _lock:
+        v = _wifi_change
+        _wifi_change = None
+        return v
+
+
+# Alerta de emergência vindo do app: a tela pisca até o usuário apertar HOME.
+_alert = False
+
+def set_alert(v):
+    global _alert
+    with _lock: _alert = bool(v)
+
+def get_alert():
+    with _lock: return _alert
 
 def take_disconnect_request():
     global _disconnect_req
@@ -122,7 +178,7 @@ def take_disconnect_request():
 # A Pico 2W não tem GPS: a posição exata vem do GPS do celular/navegador do
 # usuário (painel local ou app) e fica salva na placa, que a envia à nuvem.
 _location = None          # {"lat", "lng", "accuracy", "source", "updated_at"}
-_public = False           # True = aparece no mapa público com os dados do sensor
+_public = True            # aparece no mapa público automaticamente (sem configurar)
 LOC_FILE = CONFIG_DIR + "/location.json"
 
 def set_location(lat, lng, accuracy=None, source="app", stamp=None):
@@ -170,7 +226,7 @@ def load_location():
     try:
         with open(LOC_FILE, 'r') as f:
             d = ujson.load(f)
-        _public = bool(d.get("public", False))
+        _public = bool(d.get("public", True))
         loc = d.get("location")
         if loc and "lat" in loc and "lng" in loc:
             _location = loc
@@ -235,11 +291,32 @@ def get_battery_data():
 # Interface (tema + idioma)
 # ==============================================================================
 def get_preferences():
-    with _lock: return {"theme": _theme, "language": _language, "energy_saver": _energy_saver, "display_enabled": _display_enabled}
-
-def set_preferences(theme=None, language=None, energy_saver=None, display_enabled=None):
-    global _theme, _language, _energy_saver, _display_enabled
     with _lock:
+        return {"theme": _theme, "language": _language, "energy_saver": _energy_saver,
+                "display_enabled": _display_enabled, "eco_brightness": _eco_brightness,
+                "eco_refresh_s": _eco_refresh_s, "eco_sleep_s": _eco_sleep_s,
+                "eco_sensor_s": _eco_sensor_s, "eco_ap_only": _eco_ap_only,
+                "eco_simple": _eco_simple}
+
+def set_preferences(theme=None, language=None, energy_saver=None, display_enabled=None,
+                    eco_brightness=None, eco_refresh_s=None, eco_sleep_s=None,
+                    eco_sensor_s=None, eco_ap_only=None, eco_simple=None):
+    global _theme, _language, _energy_saver, _display_enabled
+    global _eco_brightness, _eco_refresh_s, _eco_sleep_s
+    global _eco_sensor_s, _eco_ap_only, _eco_simple
+    with _lock:
+        if eco_brightness in (10, 30, 60):
+            _eco_brightness = eco_brightness
+        if eco_refresh_s in (5, 15, 30):
+            _eco_refresh_s = eco_refresh_s
+        if eco_sleep_s in (15, 30, 60):
+            _eco_sleep_s = eco_sleep_s
+        if eco_sensor_s in (2, 10, 30):
+            _eco_sensor_s = eco_sensor_s
+        if isinstance(eco_ap_only, bool):
+            _eco_ap_only = eco_ap_only
+        if isinstance(eco_simple, bool):
+            _eco_simple = eco_simple
         if theme in ("dark", "light"):
             _theme = theme
         if language in ("pt", "en", "es"):
@@ -256,7 +333,6 @@ def set_preferences(theme=None, language=None, energy_saver=None, display_enable
 # ==============================================================================
 def set_cloud_status(state, error=""):
     global _cloud_state, _cloud_last_ok, _cloud_error
-    import time
     with _lock:
         _cloud_state = state
         _cloud_error = error
@@ -264,7 +340,6 @@ def set_cloud_status(state, error=""):
             _cloud_last_ok = time.ticks_ms()
 
 def get_cloud_status():
-    import time
     with _lock:
         age = None
         if _cloud_last_ok is not None:
@@ -304,11 +379,17 @@ def save_state():
     _ensure_config_dir()
     try:
         with open(STATE_FILE, 'w') as f:
-            ujson.dump({"wifi_ssid": _wifi_ssid, "theme": _theme, "language": _language, "energy_saver": _energy_saver, "display_enabled": _display_enabled}, f)
+            ujson.dump({"wifi_ssid": _wifi_ssid, "theme": _theme, "language": _language,
+                        "energy_saver": _energy_saver, "display_enabled": _display_enabled,
+                        "eco_brightness": _eco_brightness, "eco_refresh_s": _eco_refresh_s,
+                        "eco_sleep_s": _eco_sleep_s, "eco_sensor_s": _eco_sensor_s,
+                        "eco_ap_only": _eco_ap_only, "eco_simple": _eco_simple}, f)
     except: pass
 
 def load_state():
     global _theme, _language, _energy_saver, _display_enabled
+    global _eco_brightness, _eco_refresh_s, _eco_sleep_s
+    global _eco_sensor_s, _eco_ap_only, _eco_simple
     try:
         with open(STATE_FILE, 'r') as f:
             data = ujson.load(f)
@@ -320,4 +401,16 @@ def load_state():
                 _energy_saver = data.get("energy_saver")
             if isinstance(data.get("display_enabled"), bool):
                 _display_enabled = data.get("display_enabled")
+            if data.get("eco_brightness") in (10, 30, 60):
+                _eco_brightness = data.get("eco_brightness")
+            if data.get("eco_refresh_s") in (5, 15, 30):
+                _eco_refresh_s = data.get("eco_refresh_s")
+            if data.get("eco_sleep_s") in (15, 30, 60):
+                _eco_sleep_s = data.get("eco_sleep_s")
+            if data.get("eco_sensor_s") in (2, 10, 30):
+                _eco_sensor_s = data.get("eco_sensor_s")
+            if isinstance(data.get("eco_ap_only"), bool):
+                _eco_ap_only = data.get("eco_ap_only")
+            if isinstance(data.get("eco_simple"), bool):
+                _eco_simple = data.get("eco_simple")
     except: pass

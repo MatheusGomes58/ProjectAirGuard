@@ -90,8 +90,15 @@ def stop_ap():
 
 
 # --- Scan ---
+async def scan_networks_async():
+    """Escaneia sem travar o loop (a espera de 1 s deixa o envio e o servidor rodarem)."""
+    _sta_if.active(True)
+    await asyncio.sleep_ms(1000)
+    return scan_networks()
+
+
 def scan_networks():
-    _sta_if.active(True); utime.sleep_ms(1000)
+    _sta_if.active(True)
     try: results = _sta_if.scan()
     except: return []
     networks = []; seen = set()
@@ -106,7 +113,52 @@ def scan_networks():
     return networks
 
 
+# --- DNS ---
+def _fix_dns():
+    """O DHCP da rede nem sempre repassa o DNS para o MicroPython (getaddrinfo
+    falha com -2 mesmo conectado). Define o DNS do roteador e, se não houver,
+    um DNS público, mantendo IP, máscara e gateway."""
+    try:
+        ip, mask, gw, dns = _sta_if.ifconfig()
+        if dns in ("0.0.0.0", "", None) or dns == ip:
+            dns = "8.8.8.8"
+        _sta_if.ifconfig((ip, mask, gw, dns))
+    except Exception as e:
+        shared_state.add_log("[wifi] DNS não ajustado: {}".format(e))
+
+
 # --- Connect ---
+async def connect_to_wifi_async(ssid, password, save=True, keep_ap_ms=0):
+    """Mesma regra de connect_to_wifi, mas sem travar o loop: as esperas liberam
+    o núcleo 1 para o envio e o servidor web continuarem atendendo."""
+    shared_state.set_wifi_connecting()
+    _sta_if.active(True)
+    await asyncio.sleep_ms(500)
+    if _sta_if.isconnected():
+        _sta_if.disconnect()
+        await asyncio.sleep_ms(1000)
+    _sta_if.connect(ssid, password)
+    for _ in range(WIFI_RETRY_ATTEMPTS):
+        if _sta_if.isconnected():
+            break
+        await asyncio.sleep_ms(WIFI_RETRY_DELAY_MS)
+    if _sta_if.isconnected():
+        _fix_dns()
+        ip = _sta_if.ifconfig()[0]
+        shared_state.set_wifi_connected(ssid, ip)
+        if save:
+            save_wifi_properties(ssid, password)
+        if _ap_if.active():
+            if keep_ap_ms:
+                shared_state.schedule_ap_off(keep_ap_ms)
+            else:
+                stop_ap()
+        return True, ip
+    _sta_if.disconnect()
+    shared_state.set_wifi_ap()
+    return False, ""
+
+
 def connect_to_wifi(ssid, password, save=True, keep_ap_ms=0):
     """Conecta no Wi-Fi e, se conseguir, desliga o AP (modo só Wi-Fi).
     keep_ap_ms: atraso antes de desligar o AP, para a página que pediu a
@@ -119,6 +171,7 @@ def connect_to_wifi(ssid, password, save=True, keep_ap_ms=0):
         if _sta_if.isconnected(): break
         utime.sleep_ms(WIFI_RETRY_DELAY_MS)
     if _sta_if.isconnected():
+        _fix_dns()
         ip = _sta_if.ifconfig()[0]
         shared_state.set_wifi_connected(ssid, ip)
         if save: save_wifi_properties(ssid, password)
@@ -193,6 +246,21 @@ async def network_task(log=print):
     while True:
         await asyncio.sleep_ms(2000)
         tick += 1
+        # Economia "só AP": desliga o Wi-Fi e fica só no AP. Ao sair da economia
+        # (ou desligar a opção), o Wi-Fi salvo volta sozinho.
+        prefs = shared_state.get_preferences()
+        if prefs.get("energy_saver") and prefs.get("eco_ap_only"):
+            if _sta_if.isconnected() or _sta_if.active():
+                log("[rede] economia só-AP: desligando o Wi-Fi")
+                _sta_if.disconnect()
+                _sta_if.active(False)
+            if not _ap_if.active():
+                start_ap()
+            shared_state.set_internet(False)
+            continue
+        if not prefs.get("energy_saver") or not prefs.get("eco_ap_only"):
+            if not _sta_if.active() and load_wifi_properties()[0] and not _sta_if.isconnected():
+                _sta_if.active(True)
         # desligamento do AP agendado por connect_to_wifi(keep_ap_ms=...)
         if shared_state.ap_off_due() and _sta_if.isconnected() and _ap_if.active():
             log("[rede] conectado no Wi-Fi: desligando o AP")
